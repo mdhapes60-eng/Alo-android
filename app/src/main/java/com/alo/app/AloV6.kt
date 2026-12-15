@@ -1568,8 +1568,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 - files-এ ১ থেকে ১২টি প্রয়োজনীয় ফাইল দাও; প্রতিটি ফাইলের সম্পূর্ণ content দাও, placeholder বা TODO নয়।
 - website হলে index.html, style.css, app.js ব্যবহার করো; mobile-first responsive UI, semantic HTML, accessible controls, local assets ছাড়া কাজ করবে।
 - game হলে browser-এ playable HTML5 Canvas game বানাও; index.html, style.css, game.js; touch controls ও keyboard controls রাখো।
-- android হলে settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt এবং README.md দাও; Gradle 8.7, Android plugin 8.5.2, Kotlin plugin 1.9.24, compileSdk 34, minSdk 24, Java 17 ব্যবহার করে সম্পূর্ণ standalone project তৈরি করো।
-- game হলে একই standalone Android Gradle project তৈরি করো; index.html, style.css, game.js-কে app/src/main/assets/www/ এ রাখো এবং MainActivity.kt-তে WebView দিয়ে file:///android_asset/www/index.html লোড করো; touch ও keyboard controls থাকতে হবে।
+- android হলে settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt এবং README.md দাও; settings.gradle.kts-এ google(), mavenCentral(), gradlePluginPortal() এবং include(":app") রাখো; root build.gradle.kts-এ Android plugin 8.5.2 ও Kotlin plugin 1.9.24 apply false রাখো; app/build.gradle.kts-এ namespace, applicationId, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17 নির্ধারণ করো; Manifest-এ exported launcher Activity দাও; সব source compilable হতে হবে।
+- game হলে একই standalone Android Gradle project তৈরি করো; index.html, style.css, game.js-কে app/src/main/assets/www/ এ রাখো এবং MainActivity.kt-তে WebView দিয়ে file:///android_asset/www/index.html লোড করো; WebView JavaScript চালু করো, remote internet dependency দিও না, touch ও keyboard controls থাকতে হবে; HTML/JS-সহ সব ফাইল Gradle project-এর ভেতরে রাখো।
 - software অন্য ধরনের হলে README ও প্রয়োজনীয় source/config files দাও।
 - নিরাপদ, অফলাইন-প্রথম এবং কোনো API key/secret hardcode করবে না।
 - JSON string-এর ভেতরে newline, quote ও backslash সঠিকভাবে escape করবে।
