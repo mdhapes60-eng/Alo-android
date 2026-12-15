@@ -91,6 +91,7 @@ class AloV7Core(private val context: Context) {
         val a = array("jobs")
         a.put(JSONObject().put("id", id).put("title", title.take(160)).put("detail", detail.take(500))
             .put("status", "queued").put("at", System.currentTimeMillis()))
+        while (a.length() > 100) a.remove(0)
         save("jobs", a)
         return id
     }
