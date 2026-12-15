@@ -395,6 +395,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ঠিক আছে", null).show()
     }
 
+    private fun shareV7Report() {
+        val report = v7.report() + "\\n\\nসাম্প্রতিক কাজ:\\n" +
+            v7.taskHistory().take(20).joinToString("\\n") {
+                "• ${it.optString("status")}: ${it.optString("title")} — ${it.optString("detail")}"
+            }
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "ALO V7 কাজের রিপোর্ট")
+            .putExtra(Intent.EXTRA_TEXT, report)
+        startActivity(Intent.createChooser(share, "ALO রিপোর্ট Share করো"))
+        v7.recordTask("রিপোর্ট Export", "handed_off")
+    }
+
     private fun v7View(): View {
         val routines = v7.routines().joinToString("\n") { "• " + it.optString("title") + if (it.optBoolean("daily")) " (প্রতিদিন)" else "" }
         val routineText = if (routines.isBlank()) "এখনো কোনো রুটিন নেই।" else routines
@@ -458,6 +470,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addView(btn("সমস্যা ঠিক করার চেষ্টা", CARD) { repairV7Setup() }, lp(6))
                 addView(btn("কাজের ইতিহাস", CARD) { showV7Message("সাম্প্রতিক কাজ", if (history.isBlank()) "এখনো কাজের রেকর্ড নেই।" else history) }, lp(6))
                 addView(btn("সম্পূর্ণ রিপোর্ট", CARD) { showV7Message("ALO V7 Report", v7.report()) }, lp(6))
+                addView(btn("রিপোর্ট Share / Export", CARD) { shareV7Report() }, lp(6))
             },
             tv("নোট: রুটিন এখন নোটিফিকেশন-ভিত্তিক রিমাইন্ডার; AI নিজে থেকে ব্যাকগ্রাউন্ডে কাজ চালানোর জন্য আলাদা সার্ভিস প্রয়োজন।", 11f, MUT)
         )
