@@ -191,7 +191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
         top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); if (gl) toggleGLive() }, rlp())
+        top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); stopService(Intent(this, AloTaskService::class.java)); if (gl) toggleGLive() }, rlp())
         liveBtn = btn(if (live) "🔴 লাইভ" else "📞 লাইভ", CARD) { toggleLive() }
         top.addView(liveBtn, rlp())
         top.addView(btn("📺", CARD) { shareScreen() }, rlp())
@@ -956,6 +956,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (AloAccess.inst == null) { toast("কাজ করতে আগে ফোন কন্ট্রোল চালু করো"); startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return }
         if (agentOn) { toast("আগের কাজ চলছে। থামাতে ⏹ চাপো"); return }
         agentOn = true
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, AloTaskService::class.java)) else startService(Intent(this, AloTaskService::class.java)) } catch (_: Exception) {}
         val name = p.getString("name", "") ?: ""
         val log = mutableListOf<String>()
         thread {
@@ -1030,6 +1031,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 v7.recordTask(task, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
             } catch (e: Exception) { agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80)); v7.recordTask(task, "failed", e.message ?: "") }
             agentOn = false
+            ui.post { stopService(Intent(this@MainActivity, AloTaskService::class.java)) }
         }
     }
 
