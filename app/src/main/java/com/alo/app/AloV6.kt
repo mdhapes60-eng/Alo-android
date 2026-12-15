@@ -228,13 +228,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun buildProjectApk() {
+    private fun buildProjectApk(repairAttempt: Int = 0) {
         val project = AloProjectEngine.latest(this)
         if (project == null) { toast("আগে একটি Android project তৈরি করো"); return }
-        if (project.kind != "android" && project.kind != "game") {
-            toast("Web project-এর APK build এখনো সমর্থিত নয়; ZIP export করো")
-            return
-        }
+        if (project.kind != "android" && project.kind != "game") { toast("Web project-এর APK build এখনো সমর্থিত নয়; ZIP export করো"); return }
         recordWork("Project APK Build", "GitHub Token দিয়ে আলাদা branch-এ source পাঠিয়ে Android Gradle Build শুরু হচ্ছে।", 80)
         AloProjectBuild.start(this, project, { stage -> ui.post { recordWork("Project Build", stage, 84) } }) { result ->
             ui.post {
@@ -242,8 +239,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val apkPath = result.substringAfter("PROJECT_APK_PATH=").substringBefore("\n")
                     recordWork("Project APK প্রস্তুত", "Generated APK ডাউনলোড ও ফাইল যাচাই সফল হয়েছে। Android Installer-এর অনুমতি প্রয়োজন হতে পারে।", 96)
                     promptInstallProjectApk(apkPath)
+                } else if (result.startsWith("BUILD_FAILED_LOGS=") && repairAttempt < 1) {
+                    val logs = result.substringAfter("BUILD_FAILED_LOGS=").take(12000)
+                    recordWork("AI স্বয়ংক্রিয় মেরামত", "Gradle error বিশ্লেষণ করে source সংশোধন ও একবার পুনরায় Build করা হবে।", 86)
+                    thread(name = "alo-project-auto-repair") {
+                        try {
+                            val prompt = """
+তুমি Android Gradle build repair agent। নিচের failed build logs দেখে সর্বনিম্ন প্রয়োজনীয় source fix করো। Existing feature নষ্ট করবে না।
+Project kind: ${project.kind}
+Project files:
+${project.files.joinToString("\n\n") { file -> "===== " + file.relativeTo(project.root).invariantSeparatorsPath + " =====\n" + AloProjectEngine.readFile(project, file) }}
+Build logs:
+$logs
+শুধু JSON ফেরত দাও: {"files":[{"path":"existing/or/new/relative/path","content":"সম্পূর্ণ corrected file content"}]}
+১–২০টি ফাইল; কোনো TODO/placeholder নয়; path relative, ../ নয়; সম্পূর্ণ compile-ready source।
+""".trimIndent()
+                            val fixed = ask(prompt, emptyList(), 6500)
+                            val repaired = AloProjectEngine.update(this, project, fixed)
+                            ui.post { recordWork("কোড মেরামত সম্পন্ন", "${repaired.files.size}টি source file সংশোধিত। দ্বিতীয় Build শুরু হচ্ছে।", 90); buildProjectApk(1) }
+                        } catch (e: Exception) {
+                            ui.post { recordWork("স্বয়ংক্রিয় মেরামত ব্যর্থ", (e.message ?: "AI repair failed").take(260), 84); toast("AI repair করা যায়নি") }
+                        }
+                    }
                 } else {
-                    recordWork("Project Build সমস্যা", result, 82)
+                    recordWork("Project Build সমস্যা", result.take(1200), 82)
                     toast(result.take(180))
                 }
             }

@@ -100,7 +100,8 @@ object AloProjectBuild {
                     return@thread
                 }
                 if (!success) {
-                    callback("❌ Generated project APK Build ব্যর্থ হয়েছে.\nBuild log: $runUrl")
+                    val logs = fetchFailureLogs(runId, token)
+                    callback("BUILD_FAILED_LOGS=" + logs.takeLast(12000) + "\nBuild: " + runUrl)
                     return@thread
                 }
                 onProgress("Build সফল; APK artifact ডাউনলোড ও যাচাই হচ্ছে।")
@@ -122,6 +123,52 @@ object AloProjectBuild {
                 callback("Project APK Build-এ সমস্যা: " + (e.message ?: "অজানা ত্রুটি").take(260))
             }
         }
+    }
+
+
+    private fun fetchFailureLogs(runId: Long, token: String): String {
+        return try {
+            val jobs = request("GET", "$API/actions/runs/$runId/jobs", token).optJSONArray("jobs") ?: return "Failed job details পাওয়া যায়নি"
+            val out = StringBuilder()
+            for (i in 0 until jobs.length()) {
+                val job = jobs.optJSONObject(i) ?: continue
+                if (job.optString("conclusion") != "failure") continue
+                val id = job.optLong("id")
+                val endpoint = URL("$API/actions/jobs/$id/logs").openConnection() as HttpURLConnection
+                endpoint.connectTimeout = 15000
+                endpoint.readTimeout = 20000
+                endpoint.instanceFollowRedirects = false
+                endpoint.setRequestProperty("Authorization", "Bearer $token")
+                endpoint.setRequestProperty("Accept", "application/vnd.github+json")
+                val code = endpoint.responseCode
+                val location = endpoint.getHeaderField("Location")
+                endpoint.disconnect()
+                if (code !in 300..399 || location.isNullOrBlank()) {
+                    out.append("Job ").append(job.optString("name")).append(": logs HTTP ").append(code)
+                    continue
+                }
+                val signed = URL(location).openConnection() as HttpURLConnection
+                signed.connectTimeout = 20000
+                signed.readTimeout = 60000
+                if (signed.responseCode !in 200..299) {
+                    out.append("Job logs download HTTP ").append(signed.responseCode)
+                    signed.disconnect()
+                    continue
+                }
+                ZipInputStream(signed.inputStream).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory && entry.name.endsWith(".txt", true)) {
+                            val logText = zip.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            out.append("\n--- ").append(entry.name).append(" ---\n").append(logText.takeLast(9000)).append("\n")
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                signed.disconnect()
+            }
+            out.toString().ifBlank { "Gradle logs খালি এসেছে" }
+        } catch (e: Exception) { "Build log সংগ্রহ ব্যর্থ: " + (e.message ?: "unknown") }
     }
 
     private fun downloadApk(context: Context, archive: String, token: String): File {
