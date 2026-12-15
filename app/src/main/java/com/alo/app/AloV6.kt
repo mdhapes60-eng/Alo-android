@@ -278,7 +278,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 max = 100
                 progress = currentWorkProgress
             }, lp(8))
-            addView(tv("$currentWorkProgress% • আলো নিজে কাজ পরিচালনা করছে", 12f, MUT), lp(4))
+            addView(tv("$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি", 12f, MUT), lp(4))
         }
         root.addView(state, lp(8))
         root.addView(tv("লাইভ কাজের ধারাবিবরণী", 15f, TX, true), lp(12))
