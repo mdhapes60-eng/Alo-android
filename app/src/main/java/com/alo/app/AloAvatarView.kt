@@ -179,5 +179,6 @@ class AloAvatarView(context: Context, private val gender: String = "female") : V
             p.style = Paint.Style.FILL
         }
         canvas.restore()
+        canvas.restore()
     }
 }
