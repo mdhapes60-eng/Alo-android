@@ -84,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var p: SharedPreferences
     private lateinit var v7: AloV7Core
     private var pendingV7FileText = ""
+    private var lastV7FileUri: Uri? = null
     private lateinit var content: FrameLayout
     private val ui = Handler(Looper.getMainLooper())
     private val chat = mutableListOf<Msg>()
@@ -392,6 +393,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addView(tv("Android-এর নিরাপদ ফাইল পিকার দিয়ে ফাইল খোলা ও নতুন TXT ফাইল তৈরি করা যাবে।", 12f, MUT))
                 addView(btn("ফাইল ব্রাউজ / নির্বাচন", CARD) { openV7Files() }, lp(8))
                 addView(btn("নতুন TXT ফাইল তৈরি", CARD) { createV7TextFile() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল পড়ো", CARD) { readV7File() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল Share", CARD) { shareV7File() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল মুছো", CARD) { deleteV7File() }, lp(6))
             },
             card().apply {
                 addView(tv("⏰ রুটিন ও ব্যাকগ্রাউন্ড রিমাইন্ডার", 16f, TX, true))
@@ -443,6 +447,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun openV7Files() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
         startActivityForResult(i, 740)
+    }
+
+    private fun readV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(12000) }
+                ?: "ফাইলটি পড়া যায়নি।"
+            showV7Message("ফাইলের বিষয়বস্তু", text)
+            v7.recordTask("ফাইল পড়া", "done", uri.toString())
+        } catch (e: Exception) {
+            v7.recordTask("ফাইল পড়া", "failed", e.message ?: "")
+            toast("ফাইলটি পড়া যায়নি")
+        }
+    }
+
+    private fun shareV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = contentResolver.getType(uri) ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, "ALO file", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "ফাইল Share করো"))
+            v7.recordTask("ফাইল Share", "handed_off", uri.toString())
+        } catch (e: Exception) { toast("ফাইল Share করা যায়নি") }
+    }
+
+    private fun deleteV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        confirm("নির্বাচিত ফাইলটি স্থায়ীভাবে মুছতে চাও?") {
+            try {
+                val deleted = android.provider.DocumentsContract.deleteDocument(contentResolver, uri)
+                if (deleted) { lastV7FileUri = null; v7.recordTask("ফাইল মুছে ফেলা", "done", uri.toString()); toast("ফাইল মুছে ফেলা হয়েছে") }
+                else toast("এই ফাইল প্রদানকারী মুছে ফেলার অনুমতি দেয়নি")
+            } catch (e: Exception) { v7.recordTask("ফাইল মুছে ফেলা", "failed", e.message ?: ""); toast("ফাইল মুছে ফেলা যায়নি") }
+        }
     }
 
     private fun createV7TextFile() {
@@ -741,7 +783,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             731 -> if (resultCode == Activity.RESULT_OK && data?.data != null) shareVideoToYouTube(data.data!!)
             740 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
                 val uri = data.data!!
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                lastV7FileUri = uri
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
                 v7.recordTask("ফাইল নির্বাচন", "done", uri.lastPathSegment ?: uri.toString())
                 showV7Message("ফাইল নির্বাচন", "নির্বাচিত ফাইলের URI:\n$uri")
             }
