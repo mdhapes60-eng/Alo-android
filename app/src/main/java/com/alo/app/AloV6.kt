@@ -836,7 +836,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar") { result ->
             ui.post {
                 val apkPath = Regex("APK_PATH=(.+)").find(result)?.groupValues?.get(1)?.trim()
-                val display = result.substringBefore("\\nAPK_PATH=").trim()
+                val display = result.substringBefore("\nAPK_PATH=").trim()
                 addMsg("model", display)
                 if (currentScreen != "work") bubble("model", display)
                 speak(display)
