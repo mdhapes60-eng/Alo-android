@@ -280,7 +280,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val status = tv("তোমার আইডিয়া লিখে AI দিয়ে তৈরি শুরু করো।", 12f, MUT)
         studioStatus = status
         root.addView(status, lp(2))
-        val generate = btn("✨ AI দিয়ে তৈরি করো") {
+        lateinit var generate: TextView
+        generate = btn("✨ AI দিয়ে তৈরি করো") {
             val idea = prompt.text.toString().trim()
             if (idea.isBlank()) { toast("আগে তোমার আইডিয়া লিখো"); return@btn }
             val selected = modes[mode.selectedItemPosition]
