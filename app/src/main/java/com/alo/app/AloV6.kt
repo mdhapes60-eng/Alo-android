@@ -832,7 +832,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addMsg("model", start)
         bubble("model", start)
         speak(start)
-        AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar") { result ->
+        AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar", onProgress = { stage ->
+            ui.post { recordWork("Build অগ্রগতি", stage, 45) }
+        }) { result ->
             ui.post {
                 val apkPath = Regex("APK_PATH=(.+)").find(result)?.groupValues?.get(1)?.trim()
                 val display = result.substringBefore("\nAPK_PATH=").trim()
