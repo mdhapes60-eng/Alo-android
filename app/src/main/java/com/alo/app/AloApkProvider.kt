@@ -14,16 +14,20 @@ import java.io.File
 class AloApkProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    private fun apkFile(): File {
+    private fun apkFile(uri: Uri): File {
         val base = context?.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: (context?.filesDir ?: throw IllegalStateException("App storage unavailable"))
-        return File(base, "ALO-latest.apk")
+        return when (uri.lastPathSegment) {
+            "apk" -> File(base, "ALO-latest.apk")
+            "project-apk" -> File(base, "PROJECT-latest.apk")
+            else -> throw SecurityException("Unknown APK resource")
+        }
     }
 
     override fun getType(uri: Uri): String = "application/vnd.android.package-archive"
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
-        val file = apkFile()
+        val file = apkFile(uri)
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val cursor = MatrixCursor(columns)
         val row = Array<Any?>(columns.size) { index ->
@@ -38,7 +42,7 @@ class AloApkProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (mode != "r" || uri.lastPathSegment != "apk") throw SecurityException("Read-only APK URI")
+        if (mode != "r" || uri.lastPathSegment !in setOf("apk", "project-apk")) throw SecurityException("Read-only APK URI")
         val file = apkFile()
         if (!file.exists()) throw java.io.FileNotFoundException(file.absolutePath)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
