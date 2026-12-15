@@ -1,14 +1,52 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: "Optional generated project ID to build instead of ALO"
+        required: false
+        type: string
+        default: ""
+      project_branch:
+        description: "Branch containing the generated project"
+        required: false
+        type: string
+        default: ""
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.project_branch || github.ref }}
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: Alo-APK, path: app/build/outputs/apk/debug/*.apk }
+      - name: Build ALO APK
+        if: ${{ inputs.project_id == '' }}
+        run: gradle assembleDebug --no-daemon
+      - name: Build generated Android project
+        if: ${{ inputs.project_id != '' }}
+        env:
+          PROJECT_ID: ${{ inputs.project_id }}
+        run: |
+          if [[ ! "$PROJECT_ID" =~ ^[0-9]{10,20}$ ]]; then
+            echo "Invalid project id" >&2
+            exit 1
+          fi
+          test -f "projects/$PROJECT_ID/settings.gradle.kts"
+          gradle -p "projects/$PROJECT_ID" assembleDebug --no-daemon
+      - name: Upload ALO APK
+        if: ${{ inputs.project_id == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alo-APK
+          path: app/build/outputs/apk/debug/*.apk
+      - name: Upload generated project APK
+        if: ${{ inputs.project_id != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alo-Project-${{ inputs.project_id }}
+          path: projects/${{ inputs.project_id }}/app/build/outputs/apk/debug/*.apk
