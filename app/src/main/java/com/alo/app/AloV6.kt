@@ -1539,6 +1539,7 @@ class LiveService : Service() {
         var onAction: ((String) -> Unit)? = null
         var onText: ((String, String) -> Unit)? = null
         var onState: ((String) -> Unit)? = null
+        var onSpeechState: ((Boolean) -> Unit)? = null
         private const val TOOLS = """{"functionDeclarations":[
 {"name":"list_apps","description":"ফোনে ইনস্টল করা অ্যাপের নামের তালিকা দেয়"},
 {"name":"open_app","description":"নাম বলে একটি অ্যাপ খোলে","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
@@ -1561,6 +1562,7 @@ class LiveService : Service() {
     private val playEx = Executors.newSingleThreadExecutor()
     private val userBuf = StringBuilder()
     private val modelBuf = StringBuilder()
+    private var speechStop: Runnable? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -1657,7 +1659,11 @@ class LiveService : Service() {
                 for (i in 0 until fc.length()) { val f = fc.getJSONObject(i); thread { tool(f.getString("id"), f.getString("name"), f.optJSONObject("args") ?: JSONObject()) } }
             }
             val sc = j.optJSONObject("serverContent") ?: return
-            if (sc.optBoolean("interrupted")) { pgen++; try { track?.pause(); track?.flush(); track?.play() } catch (e: Exception) {} }
+            if (sc.optBoolean("interrupted")) {
+                pgen++
+                h.post { onSpeechState?.invoke(false) }
+                try { track?.pause(); track?.flush(); track?.play() } catch (e: Exception) {}
+            }
             sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { ps ->
                 for (i in 0 until ps.length()) {
                     val d = ps.getJSONObject(i).optJSONObject("inlineData")
@@ -1727,6 +1733,13 @@ class LiveService : Service() {
             track?.play()
         }
         muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + b.size / 48 + 100
+        h.post {
+            onSpeechState?.invoke(true)
+            speechStop?.let { h.removeCallbacks(it) }
+            val idle = Runnable { onSpeechState?.invoke(false) }
+            speechStop = idle
+            h.postDelayed(idle, (b.size / 48L + 180L).coerceAtLeast(250L))
+        }
         val g = pgen; val t = track
         playEx.execute { if (g == pgen) try { t?.write(b, 0, b.size) } catch (e: Exception) {} }
     }
@@ -1771,6 +1784,9 @@ class LiveService : Service() {
 
     private fun stopAll(quiet: Boolean) {
         run = false; ready = false
+        speechStop?.let { h.removeCallbacks(it) }
+        speechStop = null
+        h.post { onSpeechState?.invoke(false) }
         try { rec?.stop(); rec?.release() } catch (e: Exception) {}
         rec = null
         try { track?.stop(); track?.release() } catch (e: Exception) {}
