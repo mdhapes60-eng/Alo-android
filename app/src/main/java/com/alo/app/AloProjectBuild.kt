@@ -87,13 +87,11 @@ object AloProjectBuild {
                     }
                 }
                 if (!complete) {
-                    callback("Build এখনো চলছে বা সময়সীমায় শেষ হয়নি।
-Build: $runUrl")
+                    callback("Build এখনো চলছে বা সময়সীমায় শেষ হয়নি.\nBuild: $runUrl")
                     return@thread
                 }
                 if (!success) {
-                    callback("❌ Generated project APK Build ব্যর্থ হয়েছে।
-Build log: $runUrl")
+                    callback("❌ Generated project APK Build ব্যর্থ হয়েছে.\nBuild log: $runUrl")
                     return@thread
                 }
                 onProgress("Build সফল; APK artifact ডাউনলোড ও যাচাই হচ্ছে।")
