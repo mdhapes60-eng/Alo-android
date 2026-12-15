@@ -137,8 +137,11 @@ class AloV7Core(private val context: Context) {
             val daily = item.optBoolean("daily")
             var at = item.optLong("at")
             if (daily) {
-                while (at <= now) at += 24L * 60L * 60L * 1000L
-                scheduleRoutine(id, title, instruction, at, true)
+                val next = java.util.Calendar.getInstance().apply {
+                    timeInMillis = at
+                    while (timeInMillis <= now) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                scheduleRoutine(id, title, instruction, next, true)
             } else if (at > now) {
                 scheduleRoutine(id, title, instruction, at, false)
             }
@@ -201,6 +204,17 @@ class AloV7Core(private val context: Context) {
         val hasGemini = !app.getString("key", "").isNullOrBlank()
         if (!hasGroq && !hasGemini) issues.add("Groq বা Gemini API key সেট করা নেই")
         if (AloAccess.inst == null) issues.add("Accessibility ফোন কন্ট্রোল বন্ধ")
+        val permissions = listOf(
+            "android.permission.RECORD_AUDIO" to "মাইক্রোফোন",
+            "android.permission.SEND_SMS" to "SMS পাঠানো",
+            "android.permission.CALL_PHONE" to "ফোন কল",
+            "android.permission.READ_CONTACTS" to "কন্টাক্ট পড়া"
+        )
+        permissions.forEach { (permission, label) ->
+            if (context.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                issues.add("$label অনুমতি বন্ধ")
+            }
+        }
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) issues.add("নোটিফিকেশন অনুমতি বন্ধ")
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -214,7 +228,7 @@ class AloV7Core(private val context: Context) {
         val done = tasks.count { it.optString("status") == "done" }
         val failed = tasks.count { it.optString("status") == "failed" }
         val queued = array("jobs").let { a -> (0 until a.length()).count { a.optJSONObject(it)?.optString("status") in listOf("queued", "running", "paused") } }
-        return "ALO V7 কাজের রিপোর্ট\nমোট রেকর্ড: ${tasks.size}\nসম্পন্ন: $done\nব্যর্থ: $failed\nসক্রিয় রুটিন: ${routines().size}\nসংরক্ষিত দক্ষতা: ${skills().size}\nসংরক্ষিত স্মৃতি: ${memories().size}\n\n${deviceStatus()}"
+        return "ALO V7 কাজের রিপোর্ট\nমোট রেকর্ড: ${tasks.size}\nসম্পন্ন: $done\nব্যর্থ: $failed\nঅপেক্ষমাণ/চলমান কাজ: $queued\nসক্রিয় রুটিন: ${routines().size}\nসংরক্ষিত দক্ষতা: ${skills().size}\nসংরক্ষিত স্মৃতি: ${memories().size}\n\n${deviceStatus()}"
     }
 }
 
@@ -234,7 +248,10 @@ class AloRoutineReceiver : BroadcastReceiver() {
         nm.notify(id, n.build())
         AloV7Core(context).recordTask("রুটিন নোটিফিকেশন: $title", "notified", instruction)
         if (daily) {
-            val next = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
+            val next = java.util.Calendar.getInstance().apply {
+                timeInMillis = System.currentTimeMillis()
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val repeat = Intent(context, AloRoutineReceiver::class.java).putExtra("id", id)
                 .putExtra("title", title).putExtra("instruction", instruction).putExtra("daily", true)
