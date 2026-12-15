@@ -344,12 +344,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(avatar, LinearLayout.LayoutParams(-1, dp(218)))
         val state = card().apply {
             addView(tv("● LIVE WORKSPACE", 12f, 0xFFB69AFF.toInt(), true))
-            addView(tv(currentWorkStage, 18f, TX, true), lp(5))
-            addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            val stageView = tv(currentWorkStage, 18f, TX, true)
+            workStageView = stageView
+            addView(stageView, lp(5))
+            val progressView = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = currentWorkProgress
-            }, lp(8))
-            addView(tv("$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি", 12f, MUT), lp(4))
+            }
+            workProgressView = progressView
+            addView(progressView, lp(8))
+            val progressLabel = tv("$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি", 12f, MUT)
+            workProgressLabel = progressLabel
+            addView(progressLabel, lp(4))
         }
         root.addView(state, lp(8))
         val project = AloProjectEngine.latest(this)
@@ -369,6 +375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(tv("লাইভ কাজের ধারাবিবরণী", 15f, TX, true), lp(12))
         val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        workFeedView = feed
         if (workEvents.isEmpty()) feed.addView(tv("কাজের আপডেট আসার অপেক্ষায়…", 13f, MUT))
         workEvents.take(24).forEach { entry ->
             feed.addView(tv("◈  $entry", 12f, MUT).apply {
@@ -1576,8 +1583,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 v7.updateJob(jobId, "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
                 v7.recordTask("প্রজেক্ট source তৈরি: $title", "source_created", project.root.absolutePath)
                 ui.post {
+                    show("work")
                     recordWork("ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72)
-                    recordWork("Preview ও export", "Studio-র প্রজেক্ট অংশ থেকে ফাইল দেখো, ওয়েব Preview চালাও বা ZIP export করো। Android APK Build এখনও আলাদা project build runner চায়।", 78)
+                    recordWork("Preview ও export", "Studio-র প্রজেক্ট অংশ থেকে ফাইল দেখো, ওয়েব Preview চালাও বা ZIP export করো।", 78)
                 }
             } catch (e: Exception) {
                 v7.updateJob(jobId, "failed", e.message ?: "project generation failed")
