@@ -1,6 +1,10 @@
 package com.alo.app
 
 import android.content.Context
+import android.os.Environment
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -43,6 +47,7 @@ object AloGitHubBuild {
                 }
 
                 var runUrl = ""
+                var runId = 0L
                 var completed = false
                 var success = false
                 for (attempt in 1..120) {
@@ -61,24 +66,91 @@ object AloGitHubBuild {
                     }
                     if (selected == null) continue
                     runUrl = selected.optString("html_url", runUrl)
+                    runId = selected.optLong("id", runId)
                     if (selected.optString("status") == "completed") {
                         completed = true
                         success = selected.optString("conclusion") == "success"
                         break
                     }
                 }
-                callback(
-                    when {
-                        completed && success -> "✅ GitHub Actions APK Build সফল হয়েছে। Artifact ডাউনলোড করতে এই Build পেজ খোলো: $runUrl"
-                        completed -> "❌ GitHub Actions Build ব্যর্থ হয়েছে। Error দেখতে: $runUrl"
-                        runUrl.isNotBlank() -> "Build এখনো চলছে। অগ্রগতি দেখতে: $runUrl"
-                        else -> "Build dispatch হয়েছে, কিন্তু Run-এর অবস্থা পাওয়া যায়নি। GitHub Actions দেখো: https://github.com/mdhapes60-eng/Alo-android/actions"
+                val result = when {
+                    completed && success -> {
+                        try {
+                            val apk = downloadApk(context, runId, token)
+                            "✅ APK Build সফল। APK ফোনে সেভ হয়েছে।\\nAPK_PATH=" + apk.absolutePath
+                        } catch (e: Exception) {
+                            "⚠️ APK Build সফল হয়েছে, কিন্তু অ্যাপের ভেতরে APK নামানো যায়নি: " + (e.message ?: "download error").take(180) + "\\nBuild: $runUrl"
+                        }
                     }
-                )
+                    completed -> "❌ GitHub Actions Build ব্যর্থ হয়েছে। Error দেখতে: $runUrl"
+                    runUrl.isNotBlank() -> "Build এখনো চলছে। অগ্রগতি দেখতে: $runUrl"
+                    else -> "Build dispatch হয়েছে, কিন্তু Run-এর অবস্থা পাওয়া যায়নি। GitHub Actions দেখো: https://github.com/mdhapes60-eng/Alo-android/actions"
+                }
+                callback(result)
             } catch (e: Exception) {
                 callback("GitHub Build-এ সমস্যা: " + (e.message ?: "নেটওয়ার্ক বা Token ত্রুটি").take(220))
             }
         }
+    }
+
+    private fun downloadApk(context: Context, runId: Long, token: String): File {
+        if (runId <= 0L) throw Exception("Workflow run ID পাওয়া যায়নি")
+        val listing = request("$API/actions/runs/$runId/artifacts", token)
+        val artifacts = listing.optJSONArray("artifacts") ?: throw Exception("Build artifact পাওয়া যায়নি")
+        var downloadUrl = ""
+        for (i in 0 until artifacts.length()) {
+            val a = artifacts.optJSONObject(i) ?: continue
+            if (a.optString("name") == "Alo-APK" && !a.optBoolean("expired")) {
+                downloadUrl = a.optString("archive_download_url")
+                break
+            }
+        }
+        if (downloadUrl.isBlank()) throw Exception("Alo-APK artifact নেই বা মেয়াদ শেষ")
+        val api = URL(downloadUrl).openConnection() as HttpURLConnection
+        api.requestMethod = "GET"
+        api.connectTimeout = 20000
+        api.readTimeout = 60000
+        api.instanceFollowRedirects = false
+        api.setRequestProperty("Authorization", "Bearer $token")
+        api.setRequestProperty("Accept", "application/vnd.github+json")
+        val code = api.responseCode
+        val location = api.getHeaderField("Location")
+        val source = when {
+            code in 200..299 -> api.inputStream
+            code in 300..399 && !location.isNullOrBlank() -> {
+                api.disconnect()
+                val signed = URL(location).openConnection() as HttpURLConnection
+                signed.connectTimeout = 20000
+                signed.readTimeout = 60000
+                if (signed.responseCode !in 200..299) throw Exception("Artifact download HTTP " + signed.responseCode)
+                signed.inputStream
+            }
+            else -> {
+                val message = try { api.errorStream?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
+                api.disconnect()
+                throw Exception("Artifact API HTTP $code " + (message ?: ""))
+            }
+        }
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        if (!dir.exists()) dir.mkdirs()
+        val output = File(dir, "ALO-latest.apk")
+        var found = false
+        ZipInputStream(source).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.endsWith(".apk", true)) {
+                    FileOutputStream(output).use { out -> zip.copyTo(out) }
+                    found = true
+                    break
+                }
+                zip.closeEntry()
+            }
+        }
+        if (!found || !output.exists() || output.length() < 100_000L) {
+            output.delete()
+            throw Exception("ZIP-এর মধ্যে বৈধ APK পাওয়া যায়নি")
+        }
+        return output
     }
 
     private fun request(url: String, token: String): JSONObject {
