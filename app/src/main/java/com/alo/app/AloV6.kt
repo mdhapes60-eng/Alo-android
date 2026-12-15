@@ -351,15 +351,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return root
     }
 
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 730 && resultCode == Activity.RESULT_OK) {
-            studioVideoUri = data?.data
-            studioStatus?.text = if (studioVideoUri != null) "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।" else "ভিডিও নির্বাচন বাতিল হয়েছে।"
-        }
-    }
-
     /* ---------- dialogs ---------- */
     private fun textDialog(title: String, key: String, secret: Boolean) {
         val e = EditText(this); e.hint = if (secret) "এখানে পেস্ট করো" else ""; if (!secret) e.setText(p.getString(key, ""))
@@ -552,9 +543,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == 77 && resultCode == RESULT_OK && data != null)
-            startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
         super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            77 -> if (resultCode == RESULT_OK && data != null) {
+                startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
+            }
+            730 -> if (resultCode == Activity.RESULT_OK) {
+                studioVideoUri = data?.data
+                studioStatus?.text = if (studioVideoUri != null)
+                    "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
+                else "ভিডিও নির্বাচন বাতিল হয়েছে।"
+            }
+        }
     }
 
     private var screenCtx: String? = null
