@@ -1,0 +1,193 @@
+package com.alo.app
+
+import android.content.Context
+import android.os.Environment
+import android.util.Base64
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.zip.ZipInputStream
+import kotlin.concurrent.thread
+
+/** Uploads a generated Android project to an isolated branch and builds its APK with Actions. */
+object AloProjectBuild {
+    private const val API = "https://api.github.com/repos/mdhapes60-eng/Alo-android"
+    private const val BASE_BRANCH = "feature/alo-autonomous-studio-avatar"
+    private const val WORKFLOW = "main.yml"
+
+    fun start(context: Context, project: AloProjectEngine.Project,
+              onProgress: (String) -> Unit = {}, callback: (String) -> Unit) {
+        thread(name = "alo-project-build") {
+            try {
+                if (project.kind != "android" && project.kind != "game") {
+                    callback("এই প্রজেক্টটি Web project; Studio Preview ও ZIP export ব্যবহার করো।")
+                    return@thread
+                }
+                val token = AloSecrets.get(context, "github_token")
+                if (token.isBlank()) throw IllegalStateException("GitHub Token সেটিংসে যোগ করা নেই")
+                val branch = "alo-project-" + project.id
+                val base = request("GET", "$API/git/ref/heads/" + encode(BASE_BRANCH), token)
+                    .getJSONObject("object").getString("sha")
+                request("POST", "$API/git/refs", token,
+                    JSONObject().put("ref", "refs/heads/$branch").put("sha", base))
+                onProgress("নতুন isolated GitHub branch তৈরি হয়েছে; source files আপলোড হচ্ছে।")
+                var count = 0
+                for (file in project.files) {
+                    val rel = file.relativeTo(project.root).invariantSeparatorsPath
+                    if (rel == "alo-project.json") continue
+                    val path = "projects/${project.id}/$rel"
+                    val content = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                    request("PUT", "$API/contents/" + encodePath(path), token,
+                        JSONObject().put("message", "Add generated project file: $rel")
+                            .put("content", content).put("branch", branch))
+                    count++
+                    onProgress("Source আপলোড: $countটি ফাইল সম্পন্ন।")
+                }
+                val startedAt = System.currentTimeMillis()
+                request("POST", "$API/actions/workflows/$WORKFLOW/dispatches", token,
+                    JSONObject().put("ref", branch).put("inputs",
+                        JSONObject().put("project_id", project.id).put("project_branch", branch)))
+                onProgress("Android Gradle Build শুরু হয়েছে; GitHub runner-এর অবস্থা দেখা হচ্ছে।")
+                var runId = 0L
+                var runUrl = ""
+                var complete = false
+                var success = false
+                for (attempt in 1..120) {
+                    Thread.sleep(5000)
+                    val runs = request("GET", "$API/actions/runs?branch=$branch&per_page=10", token)
+                    val list = runs.optJSONArray("workflow_runs") ?: continue
+                    var selected: JSONObject? = null
+                    for (i in 0 until list.length()) {
+                        val item = list.optJSONObject(i) ?: continue
+                        if (item.optString("event") == "workflow_dispatch" &&
+                            item.optString("path").endsWith(WORKFLOW) &&
+                            startedAfter(item.optString("created_at"), startedAt)) {
+                            selected = item
+                            break
+                        }
+                    }
+                    if (selected == null) continue
+                    runId = selected.optLong("id")
+                    runUrl = selected.optString("html_url")
+                    when (selected.optString("status")) {
+                        "queued" -> if (attempt % 4 == 0) onProgress("Build runner queue-তে আছে।")
+                        "in_progress" -> if (attempt % 3 == 0) onProgress("Gradle generated Android project compile করছে।")
+                        "completed" -> {
+                            complete = true
+                            success = selected.optString("conclusion") == "success"
+                            break
+                        }
+                    }
+                }
+                if (!complete) {
+                    callback("Build এখনো চলছে বা সময়সীমায় শেষ হয়নি।
+Build: $runUrl")
+                    return@thread
+                }
+                if (!success) {
+                    callback("❌ Generated project APK Build ব্যর্থ হয়েছে।
+Build log: $runUrl")
+                    return@thread
+                }
+                onProgress("Build সফল; APK artifact ডাউনলোড ও যাচাই হচ্ছে।")
+                val listing = request("GET", "$API/actions/runs/$runId/artifacts", token)
+                val artifacts = listing.optJSONArray("artifacts") ?: throw IllegalStateException("APK artifact পাওয়া যায়নি")
+                var archive = ""
+                val expected = "Alo-Project-${project.id}"
+                for (i in 0 until artifacts.length()) {
+                    val item = artifacts.optJSONObject(i) ?: continue
+                    if (item.optString("name") == expected && !item.optBoolean("expired")) {
+                        archive = item.optString("archive_download_url")
+                        break
+                    }
+                }
+                if (archive.isBlank()) throw IllegalStateException("Generated APK artifact নেই")
+                val apk = downloadApk(context, archive, token)
+                callback("PROJECT_APK_PATH=" + apk.absolutePath + "
+Build: $runUrl")
+            } catch (e: Exception) {
+                callback("Project APK Build-এ সমস্যা: " + (e.message ?: "অজানা ত্রুটি").take(260))
+            }
+        }
+    }
+
+    private fun downloadApk(context: Context, archive: String, token: String): File {
+        val api = URL(archive).openConnection() as HttpURLConnection
+        api.connectTimeout = 20000
+        api.readTimeout = 60000
+        api.instanceFollowRedirects = false
+        api.setRequestProperty("Authorization", "Bearer $token")
+        api.setRequestProperty("Accept", "application/vnd.github+json")
+        val code = api.responseCode
+        val location = api.getHeaderField("Location")
+        val source = when {
+            code in 200..299 -> api.inputStream
+            code in 300..399 && !location.isNullOrBlank() -> {
+                api.disconnect()
+                val signed = URL(location).openConnection() as HttpURLConnection
+                signed.connectTimeout = 20000
+                signed.readTimeout = 60000
+                if (signed.responseCode !in 200..299) throw IllegalStateException("Artifact download HTTP ${signed.responseCode}")
+                signed.inputStream
+            }
+            else -> throw IllegalStateException("Artifact API HTTP $code")
+        }
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        if (!dir.exists()) dir.mkdirs()
+        val output = File(dir, "PROJECT-latest.apk")
+        var found = false
+        ZipInputStream(source).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.endsWith(".apk", true)) {
+                    FileOutputStream(output).use { out -> zip.copyTo(out) }
+                    found = true
+                    break
+                }
+                zip.closeEntry()
+            }
+        }
+        if (!found || !output.exists() || output.length() < 100_000L) {
+            output.delete()
+            throw IllegalStateException("ZIP-এর মধ্যে বৈধ project APK পাওয়া যায়নি")
+        }
+        return output
+    }
+
+    private fun request(method: String, url: String, token: String, body: JSONObject? = null): JSONObject {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 15000
+        c.readTimeout = 20000
+        c.setRequestProperty("Authorization", "Bearer $token")
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        if (body != null) {
+            c.setRequestProperty("Content-Type", "application/json")
+            c.doOutput = true
+            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        val code = c.responseCode
+        val raw = if (code in 200..299) c.inputStream.bufferedReader().use { it.readText() }
+            else c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+        c.disconnect()
+        if (code !in 200..299) throw IllegalStateException("GitHub API HTTP $code: " + raw.take(220))
+        return if (raw.isBlank()) JSONObject() else JSONObject(raw)
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    private fun encodePath(value: String): String = value.split("/").joinToString("/") { encode(it) }
+
+    private fun startedAfter(value: String, startedAt: Long): Boolean = try {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+        (format.parse(value)?.time ?: 0L) >= startedAt - 15000L
+    } catch (_: Exception) { false }
+}
