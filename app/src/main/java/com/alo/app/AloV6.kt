@@ -360,6 +360,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
 
     /* ---------- ALO V7 agent control center ---------- */
+    private fun repairV7Setup() {
+        if (p.getString("groq", "").isNullOrBlank() && p.getString("key", "").isNullOrBlank()) {
+            toast("প্রথমে Groq বা Gemini API key সেট করো")
+            show("settings")
+            return
+        }
+        if (AloAccess.inst == null) {
+            toast("ফোন নিয়ন্ত্রণের Accessibility চালু করতে হবে")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 780)
+            return
+        }
+        v7.recordTask("ALO সেটআপ পরীক্ষা", "done", "স্থানীয় সেটআপে দৃশ্যমান সমস্যা পাওয়া যায়নি")
+        showV7Message("ALO Setup Repair", "প্রাথমিক সেটআপ ঠিক আছে। যদি কোনো নির্দিষ্ট কাজ ব্যর্থ হয়, কাজের ইতিহাস থেকে তার বিবরণ দেখো।")
+    }
+
     private fun showV7Message(title: String, message: String) {
         AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ঠিক আছে", null).show()
     }
@@ -424,6 +443,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card().apply {
                 addView(tv("🛡️ ডায়াগনস্টিক ও কাজের রিপোর্ট", 16f, TX, true))
                 addView(btn("নিজে পরীক্ষা / সমস্যা শনাক্ত", CARD) { showV7Message("ALO Diagnostics", v7.diagnostics()) }, lp(8))
+                addView(btn("সমস্যা ঠিক করার চেষ্টা", CARD) { repairV7Setup() }, lp(6))
                 addView(btn("কাজের ইতিহাস", CARD) { showV7Message("সাম্প্রতিক কাজ", if (history.isBlank()) "এখনো কাজের রেকর্ড নেই।" else history) }, lp(6))
                 addView(btn("সম্পূর্ণ রিপোর্ট", CARD) { showV7Message("ALO V7 Report", v7.report()) }, lp(6))
             },
@@ -632,7 +652,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
-            "অতিরিক্ত কাজের ট্যাগ: [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি)।\n" +
+            "অতিরিক্ত কাজের ট্যাগ: [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সুন্দর করে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\n" +
             "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
@@ -1092,6 +1112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "undo" -> toast(v7.undoLast())
                     "routine" -> addRoutineDialog()
                     "skill" -> addSkillDialog()
+                    "repair" -> repairV7Setup()
                     "task" -> startAgent(if (b.isBlank()) a else "$a $b")
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                     "home" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
