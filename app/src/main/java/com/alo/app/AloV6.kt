@@ -240,23 +240,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun settingsView(): View {
         fun row(t: String, s: String, f: () -> Unit): View = card().apply { addView(tv(t, 16f, TX, true)); addView(tv(s, 12f, MUT)); setOnClickListener { f() } }
-        val providers = listOf(
-            Triple("openai", p.getString("openai", "") ?: "", "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
-            Triple("xai", p.getString("xai", "") ?: "", "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
-            Triple("openrouter", p.getString("openrouter", "") ?: "", "https://openrouter.ai/api/v1/chat/completions" to "openrouter/auto")
-        )
-        for ((id, key, endpoint) in providers) {
-            if (key.isBlank() || !(provider == "auto" || provider == id)) continue
-            try {
-                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h)
-                if (answer.isNotBlank()) return answer
-            } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
-        }
-        val claudeKey = p.getString("claude", "") ?: ""
-        if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
-            try { return claudeReply(claudeKey, sysText, h) }
-            catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
-        }
         val gk = p.getString("key", "") ?: ""
         val qk = p.getString("groq", "") ?: ""
         return page(tv("⚙️ সেটিংস", 24f, TX, true),
@@ -732,6 +715,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", p.getString("groqModel", GROQ) ?: GROQ).put("messages", m).put("max_tokens", 300), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
+        }
+        val providers = listOf(
+            Triple("openai", p.getString("openai", "") ?: "", "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
+            Triple("xai", p.getString("xai", "") ?: "", "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
+            Triple("openrouter", p.getString("openrouter", "") ?: "", "https://openrouter.ai/api/v1/chat/completions" to "openrouter/auto")
+        )
+        for ((id, key, endpoint) in providers) {
+            if (key.isBlank() || !(provider == "auto" || provider == id)) continue
+            try {
+                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h)
+                if (answer.isNotBlank()) return answer
+            } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
+        }
+        val claudeKey = p.getString("claude", "") ?: ""
+        if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
+            try { return claudeReply(claudeKey, sysText, h) }
+            catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
         }
         val gk = p.getString("key", "") ?: ""
         if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
