@@ -110,7 +110,7 @@ Build log: $runUrl")
                 }
                 if (archive.isBlank()) throw IllegalStateException("Generated APK artifact নেই")
                 val apk = downloadApk(context, archive, token)
-                callback("PROJECT_APK_PATH=" + apk.absolutePath + "\\nBuild: $runUrl")
+                callback("PROJECT_APK_PATH=" + apk.absolutePath + "\nBuild: $runUrl")
             } catch (e: Exception) {
                 callback("Project APK Build-এ সমস্যা: " + (e.message ?: "অজানা ত্রুটি").take(260))
             }
