@@ -416,8 +416,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 addView(tv("AI Provider: $provider", 16f, TX, true))
                 addView(tv("Auto মানে Groq আগে, Gemini fallback।", 12f, MUT))
                 addView(btn("AI Provider পরিবর্তন", CARD) {
-                    val labels = arrayOf("Auto fallback", "Groq অগ্রাধিকার", "Gemini অগ্রাধিকার")
-                    val values = arrayOf("auto", "groq", "gemini")
+                    val labels = arrayOf("Auto fallback (সব সংযুক্ত)", "Groq", "Gemini", "OpenAI", "Claude", "Grok", "OpenRouter")
+                    val values = arrayOf("auto", "groq", "gemini", "openai", "claude", "xai", "openrouter")
                     AlertDialog.Builder(this@MainActivity).setTitle("AI Provider").setItems(labels) { _, i ->
                         v7.setProvider(values[i]); show("v7")
                     }.show()
