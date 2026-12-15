@@ -764,6 +764,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
+        val gk = p.getString("key", "") ?: ""
+        if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
+            val contents = JSONArray()
+            h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
+            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
+                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 500))
+            for (m in GEMINI) {
+                try {
+                    val j = post("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$gk", body, null)
+                    val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                    val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+                    if (sb.isNotBlank()) return sb.toString()
+                } catch (e: Exception) { errs.append("$m: ${e.message}; ") }
+            }
+        }
         val providers = listOf(
             Triple("openai", p.getString("openai", "") ?: "", "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
             Triple("xai", p.getString("xai", "") ?: "", "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
@@ -780,21 +795,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
             try { return claudeReply(claudeKey, sysText, h) }
             catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
-        }
-        val gk = p.getString("key", "") ?: ""
-        if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
-            val contents = JSONArray()
-            h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
-            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
-                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 500))
-            for (m in GEMINI) {
-                try {
-                    val j = post("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$gk", body, null)
-                    val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-                    val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
-                    if (sb.isNotBlank()) return sb.toString()
-                } catch (e: Exception) { errs.append("$m: ${e.message}; ") }
-            }
         }
         if (listOf(gq, gk, p.getString("openai", "") ?: "", p.getString("claude", "") ?: "", p.getString("xai", "") ?: "", p.getString("openrouter", "") ?: "").all { it.isBlank() }) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে সমর্থিত AI provider-এর key দাও।")
         throw Exception(errs.toString())
