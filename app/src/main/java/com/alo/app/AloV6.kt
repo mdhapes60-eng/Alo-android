@@ -1485,10 +1485,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 শুধু একটি বৈধ JSON object ফেরত দেবে, Markdown fence বা ব্যাখ্যা নয়:
 {"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}],"checks":["manual test step"]}
 নিয়ম:
-- files-এ ১ থেকে ৮টি প্রয়োজনীয় ফাইল দাও; প্রতিটি ফাইলের সম্পূর্ণ content দাও, placeholder বা TODO নয়।
+- files-এ ১ থেকে ১২টি প্রয়োজনীয় ফাইল দাও; প্রতিটি ফাইলের সম্পূর্ণ content দাও, placeholder বা TODO নয়।
 - website হলে index.html, style.css, app.js ব্যবহার করো; mobile-first responsive UI, semantic HTML, accessible controls, local assets ছাড়া কাজ করবে।
 - game হলে browser-এ playable HTML5 Canvas game বানাও; index.html, style.css, game.js; touch controls ও keyboard controls রাখো।
-- android হলে app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt, app/build.gradle.kts এবং README.md দাও; standalone source project হিসেবে লিখবে।
+- android হলে settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt এবং README.md দাও; Gradle 8.7, Android plugin 8.5.2, Kotlin plugin 1.9.24, compileSdk 34, minSdk 24, Java 17 ব্যবহার করে সম্পূর্ণ standalone project তৈরি করো।
+- game হলে একই standalone Android Gradle project তৈরি করো; index.html, style.css, game.js-কে app/src/main/assets/www/ এ রাখো এবং MainActivity.kt-তে WebView দিয়ে file:///android_asset/www/index.html লোড করো; touch ও keyboard controls থাকতে হবে।
 - software অন্য ধরনের হলে README ও প্রয়োজনীয় source/config files দাও।
 - নিরাপদ, অফলাইন-প্রথম এবং কোনো API key/secret hardcode করবে না।
 - JSON string-এর ভেতরে newline, quote ও backslash সঠিকভাবে escape করবে।
