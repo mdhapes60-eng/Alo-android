@@ -47,11 +47,14 @@ object AloProjectEngine {
             }
             if (written.isEmpty()) throw IllegalArgumentException("কোনো source file তৈরি হয়নি")
             val safeTitle = title.take(100)
+            val actualKind = json.optString("kind", kind).lowercase().let {
+                if (it in setOf("website", "android", "game", "software")) it else kind
+            }
             val meta = JSONObject().put("id", id).put("title", safeTitle)
-                .put("kind", kind).put("created_at", System.currentTimeMillis())
+                .put("kind", actualKind).put("created_at", System.currentTimeMillis())
                 .put("file_count", written.size).put("status", "source_created")
             File(base, "alo-project.json").writeText(meta.toString(2), Charsets.UTF_8)
-            return Project(id, safeTitle, kind, base, written)
+            return Project(id, safeTitle, actualKind, base, written)
         } catch (e: Exception) {
             base.deleteRecursively()
             throw e
