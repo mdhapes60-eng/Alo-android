@@ -259,7 +259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("ফোনের রোবট ভয়েস", if (p.getBoolean("sysvoice", false)) "✅ ব্যবহার হচ্ছে" else "বন্ধ। চালু করতে ট্যাপ, বাছাই করতে ধরে রাখো") { p.edit().putBoolean("sysvoice", !p.getBoolean("sysvoice", false)).apply(); show("settings") },
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
             row("আলোর মুড", p.getString("mood", "রোমান্টিক") ?: "") { moodDialog() },
-            row("স্মৃতি", "${memList().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
+            row("স্মৃতি", "${(memList() + v7.memories()).distinct().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
             row("সব চ্যাট মুছুন", "হিস্ট্রি ও কথোপকথন") { chat.clear(); ctx = 0; saveChat(); toast("মুছে গেছে") },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
     }
@@ -621,9 +621,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun memDialog() {
-        val m = memList()
+        val m = (memList() + v7.memories()).distinct()
         AlertDialog.Builder(this).setTitle("আলোর স্মৃতি").setMessage(if (m.isEmpty()) "কিছু নেই।" else m.joinToString("\n• ", "• "))
-            .setPositiveButton("ঠিক আছে", null).setNegativeButton("সব মুছুন") { _, _ -> p.edit().putString("mem", "[]").apply(); show("settings") }.show()
+            .setPositiveButton("ঠিক আছে", null).setNegativeButton("সব মুছুন") { _, _ ->
+                p.edit().putString("mem", "[]").apply(); v7.clearMemories(); show("settings")
+            }.show()
     }
 
     /* ---------- memory & storage ---------- */
