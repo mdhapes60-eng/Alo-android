@@ -73,7 +73,7 @@ object AloProjectEngine {
         val touched = mutableSetOf<String>()
         for (i in 0 until filesJson.length()) {
             val item = filesJson.optJSONObject(i) ?: continue
-            val relative = item.optString("path").replace('\\\\', '/').trim()
+            val relative = item.optString("path").replace('\\', '/').trim()
             val content = item.optString("content")
             if (relative.isBlank() || relative.startsWith("/") || relative.split('/').any { it == ".." || it.isBlank() } ||
                 !relative.matches(Regex("[A-Za-z0-9_./-]{1,180}"))) throw IllegalArgumentException("Update-এ অবৈধ ফাইল path")
