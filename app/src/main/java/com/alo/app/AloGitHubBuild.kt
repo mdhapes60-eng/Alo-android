@@ -4,6 +4,9 @@ import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.concurrent.thread
 
 /** Dispatches and monitors the ALO Android APK GitHub Actions workflow. */
@@ -95,7 +98,8 @@ object AloGitHubBuild {
 
     private fun runStartedAfter(value: String, startedAt: Long): Boolean {
         return try {
-            val parsed = java.time.Instant.parse(value).toEpochMilli()
+            val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            val parsed = format.parse(value)?.time ?: return false
             parsed >= startedAt - 15000L
         } catch (_: Exception) {
             true
