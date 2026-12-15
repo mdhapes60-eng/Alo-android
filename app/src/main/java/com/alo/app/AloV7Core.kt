@@ -57,6 +57,8 @@ class AloV7Core(private val context: Context) {
         return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
     }
 
+    fun clearMemories() { save("memory", JSONArray()) }
+
     fun grantScope(scope: String, durationHours: Int = 24) {
         store.edit().putLong("scope_" + scope, System.currentTimeMillis() + durationHours.coerceIn(1, 720) * 3600000L).apply()
     }
@@ -200,9 +202,9 @@ class AloV7Core(private val context: Context) {
 
     fun diagnostics(): String {
         val issues = mutableListOf<String>()
-        val hasGroq = !app.getString("groq", "").isNullOrBlank()
-        val hasGemini = !app.getString("key", "").isNullOrBlank()
-        if (!hasGroq && !hasGemini) issues.add("Groq বা Gemini API key সেট করা নেই")
+        val hasAnyProvider = listOf("groq", "key", "openai", "claude", "xai", "openrouter")
+            .any { !app.getString(it, "").isNullOrBlank() }
+        if (!hasAnyProvider) issues.add("কোনো সমর্থিত AI provider-এর API key সেট করা নেই")
         if (AloAccess.inst == null) issues.add("Accessibility ফোন কন্ট্রোল বন্ধ")
         val permissions = listOf(
             "android.permission.RECORD_AUDIO" to "মাইক্রোফোন",
