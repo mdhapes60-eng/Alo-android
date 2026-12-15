@@ -38,9 +38,7 @@ object AloProjectBuild {
                     .getJSONObject("object").getString("sha")
                 val baseTree = request("GET", "$API/git/commits/$base", token)
                     .getJSONObject("tree").getString("sha")
-                request("POST", "$API/git/refs", token,
-                    JSONObject().put("ref", "refs/heads/$branch").put("sha", base))
-                onProgress("নতুন isolated GitHub branch তৈরি হয়েছে; source এক commit-এ আপলোড হচ্ছে।")
+                onProgress("নতুন isolated GitHub branch-এর source commit প্রস্তুত হচ্ছে।")
                 val entries = JSONArray()
                 var count = 0
                 for (file in project.files) {
@@ -61,8 +59,8 @@ object AloProjectBuild {
                 val commit = request("POST", "$API/git/commits", token,
                     JSONObject().put("message", marker).put("tree", tree).put("parents", parents)).getString("sha")
                 val startedAt = System.currentTimeMillis()
-                request("PATCH", "$API/git/refs/heads/$branch", token,
-                    JSONObject().put("sha", commit).put("force", false))
+                request("POST", "$API/git/refs", token,
+                    JSONObject().put("ref", "refs/heads/$branch").put("sha", commit))
                 onProgress("Source একবারে commit হয়েছে; push event দিয়ে Android Gradle Build শুরু হচ্ছে।")
                 var runId = 0L
                 var runUrl = ""
