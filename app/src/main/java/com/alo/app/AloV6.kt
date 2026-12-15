@@ -396,6 +396,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ঠিক আছে", null).show()
     }
 
+    private fun testAiProvider() {
+        toast("AI সংযোগ পরীক্ষা হচ্ছে…")
+        thread {
+            val result = try {
+                val answer = ask("তুমি আলো। বাংলায় সংক্ষিপ্তভাবে শুধু বলো: AI সংযোগ পরীক্ষা সফল।",
+                    listOf(Msg("user", "সংযোগ পরীক্ষা", System.currentTimeMillis())))
+                "সফল। নির্বাচিত/Auto Provider থেকে উত্তর এসেছে:\\n" + answer.take(300)
+            } catch (e: Exception) {
+                "ব্যর্থ।\\n" + (e.message ?: "অজানা সংযোগ সমস্যা").take(500)
+            }
+            ui.post {
+                v7.recordTask("AI Provider সংযোগ পরীক্ষা", if (result.startsWith("সফল")) "done" else "failed", result)
+                showV7Message("AI সংযোগ পরীক্ষা", result)
+            }
+        }
+    }
+
     private fun shareV7Report() {
         val report = v7.report() + "\n\nসাম্প্রতিক কাজ:\n" +
             v7.taskHistory().take(20).joinToString("\n") {
@@ -471,6 +488,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card().apply {
                 addView(tv("🛡️ ডায়াগনস্টিক ও কাজের রিপোর্ট", 16f, TX, true))
                 addView(btn("নিজে পরীক্ষা / সমস্যা শনাক্ত", CARD) { showV7Message("ALO Diagnostics", v7.diagnostics()) }, lp(8))
+                addView(btn("AI Provider সংযোগ পরীক্ষা", CARD) { testAiProvider() }, lp(6))
                 addView(btn("সমস্যা ঠিক করার চেষ্টা", CARD) { repairV7Setup() }, lp(6))
                 addView(btn("কাজের ইতিহাস", CARD) { showV7Message("সাম্প্রতিক কাজ", if (history.isBlank()) "এখনো কাজের রেকর্ড নেই।" else history) }, lp(6))
                 addView(btn("সম্পূর্ণ রিপোর্ট", CARD) { showV7Message("ALO V7 Report", v7.report()) }, lp(6))
