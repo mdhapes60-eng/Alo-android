@@ -18,7 +18,7 @@ object AloGitHubBuild {
     private const val API = "https://api.github.com/repos/mdhapes60-eng/Alo-android"
     private const val WORKFLOW = "main.yml"
 
-    fun start(context: Context, branch: String, callback: (String) -> Unit) {
+    fun start(context: Context, branch: String, onProgress: (String) -> Unit = {}, callback: (String) -> Unit) {
         thread(name = "alo-github-build") {
             try {
                 val token = AloSecrets.get(context, "github_token")
@@ -46,6 +46,7 @@ object AloGitHubBuild {
                     return@thread
                 }
 
+                onProgress("GitHub workflow গ্রহণ করেছে; build runner-এর অপেক্ষা।")
                 var runUrl = ""
                 var runId = 0L
                 var completed = false
@@ -64,10 +65,17 @@ object AloGitHubBuild {
                             break
                         }
                     }
-                    if (selected == null) continue
+                    if (selected == null) {
+                        if (attempt % 4 == 0) onProgress("Build run খুঁজছি; GitHub workflow queue পরীক্ষা চলছে।")
+                        continue
+                    }
                     runUrl = selected.optString("html_url", runUrl)
                     runId = selected.optLong("id", runId)
-                    if (selected.optString("status") == "completed") {
+                    val runStatus = selected.optString("status")
+                    if (runStatus == "queued" || runStatus == "in_progress") {
+                        if (attempt % 4 == 0) onProgress(if (runStatus == "queued") "Build runner queue-তে আছে।" else "Gradle দিয়ে Android APK compile হচ্ছে।")
+                    }
+                    if (runStatus == "completed") {
                         completed = true
                         success = selected.optString("conclusion") == "success"
                         break
@@ -76,6 +84,7 @@ object AloGitHubBuild {
                 val result = when {
                     completed && success -> {
                         try {
+                            onProgress("Build সফল। এখন APK artifact ডাউনলোড ও যাচাই করছি।")
                             val apk = downloadApk(context, runId, token)
                             "✅ APK Build সফল। APK ফোনে সেভ হয়েছে।\nAPK_PATH=" + apk.absolutePath
                         } catch (e: Exception) {
