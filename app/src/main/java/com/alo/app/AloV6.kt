@@ -87,6 +87,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingV7FileText = ""
     private var lastV7FileUri: Uri? = null
     private lateinit var content: FrameLayout
+    private lateinit var navigation: View
+    private var currentScreen = "home"
+    private var currentWorkTitle = "নতুন কাজ"
+    private var currentWorkStage = "অপেক্ষা করছে"
+    private var currentWorkProgress = 0
+    private val workEvents = mutableListOf<String>()
+    private var visibleAvatar: AloAvatarView? = null
     private val ui = Handler(Looper.getMainLooper())
     private val chat = mutableListOf<Msg>()
     private var ctx = 0
@@ -117,6 +124,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
+        p.getString("work_feed", "")?.lineSequence()?.filter { it.isNotBlank() }?.take(40)?.forEach { workEvents.add(it) }
+        currentWorkTitle = p.getString("work_title", "নতুন কাজ") ?: "নতুন কাজ"
+        currentWorkStage = p.getString("work_stage", "অপেক্ষা করছে") ?: "অপেক্ষা করছে"
+        currentWorkProgress = p.getInt("work_progress", 0)
         v7 = AloV7Core(this)
         universalAgent = AloUniversalAgent(this)
         tts = TextToSpeech(this, this)
@@ -125,7 +136,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG); setPadding(0, dp(28), 0, 0) }
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(nav())
+        navigation = nav()
+        root.addView(navigation)
         setContentView(root)
         show("home")
         val routineTask = intent.getStringExtra("alo_routine_task")
@@ -140,7 +152,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onError(id: String?) {}
-            override fun onDone(id: String?) { if (id == "last" && live && !busy) ui.post { listen() } }
+            override fun onDone(id: String?) {
+                if (id == "last") ui.post {
+                    setAvatarTalking(false)
+                    if (live && !busy) listen()
+                }
+            }
         })
     }
 
@@ -157,8 +174,85 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun show(t: String) {
-        content.removeAllViews(); chatBox = null; input = null
-        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); "studio" -> studioView(); "v7" -> v7View(); else -> homeView() })
+        currentScreen = t
+        if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
+        content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
+        content.addView(when (t) {
+            "chat" -> chatView()
+            "history" -> historyView()
+            "settings" -> settingsView()
+            "studio" -> studioView()
+            "v7" -> v7View()
+            "work" -> workStudioView()
+            else -> homeView()
+        })
+    }
+
+    private fun openWorkStudio(title: String, stage: String, detail: String) {
+        currentWorkTitle = title.take(100)
+        currentWorkProgress = 4
+        workEvents.clear()
+        recordWork(stage, detail, 4)
+        show("work")
+    }
+
+    private fun recordWork(stage: String, detail: String, progress: Int? = null) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            ui.post { recordWork(stage, detail, progress) }
+            return
+        }
+        currentWorkStage = stage.take(100)
+        if (progress != null) currentWorkProgress = progress.coerceIn(0, 100)
+        val stamp = SimpleDateFormat("HH:mm:ss", Locale("bn", "BD")).format(Date())
+        val cleanDetail = detail.replace("\n", " ").take(220)
+        workEvents.add(0, "$stamp  •  $currentWorkStage — $cleanDetail")
+        while (workEvents.size > 40) workEvents.removeAt(workEvents.lastIndex)
+        p.edit().putString("work_title", currentWorkTitle).putString("work_stage", currentWorkStage)
+            .putInt("work_progress", currentWorkProgress).putString("work_feed", workEvents.joinToString("\n")).apply()
+        if (currentScreen == "work") {
+            content.removeAllViews()
+            content.addView(workStudioView())
+        }
+    }
+
+    private fun workStudioView(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(18))
+            setBackgroundColor(BG)
+        }
+        root.addView(tv("ALO AUTONOMOUS STUDIO", 13f, 0xFFBDA8FF.toInt(), true))
+        root.addView(tv(currentWorkTitle, 23f, TX, true), lp(6))
+        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        visibleAvatar = avatar
+        root.addView(avatar, LinearLayout.LayoutParams(-1, dp(218)))
+        val state = card().apply {
+            addView(tv("● LIVE WORKSPACE", 12f, 0xFFB69AFF.toInt(), true))
+            addView(tv(currentWorkStage, 18f, TX, true), lp(5))
+            addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = currentWorkProgress
+            }, lp(8))
+            addView(tv("$currentWorkProgress% • আলো নিজে কাজ পরিচালনা করছে", 12f, MUT), lp(4))
+        }
+        root.addView(state, lp(8))
+        root.addView(tv("লাইভ কাজের ধারাবিবরণী", 15f, TX, true), lp(12))
+        val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (workEvents.isEmpty()) feed.addView(tv("কাজের আপডেট আসার অপেক্ষায়…", 13f, MUT))
+        workEvents.take(24).forEach { entry ->
+            feed.addView(tv("◈  $entry", 12f, MUT).apply {
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = bg(CARD, 12)
+            }, lp(5))
+        }
+        val scroll = ScrollView(this).apply { addView(feed) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(tv("তুমি শুধু দেখো—কাজের নিয়ন্ত্রণ আলো নিজেই করছে। সংবেদনশীল কাজ হলে নিরাপত্তার অনুমতি চাইবে।", 11f, MUT), lp(8))
+        return root
+    }
+
+    private fun setAvatarTalking(value: Boolean) {
+        visibleAvatar?.setTalking(value)
     }
 
     private fun page(vararg v: View): ScrollView {
@@ -171,7 +265,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun homeView(): View {
         val name = p.getString("name", "") ?: ""
         val hello = tv("হ্যালো ${if (name.isEmpty()) "বন্ধু" else name} 🌸", 26f, TX, true)
-        val sub = tv("আমি আলো (v6), তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
+        val sub = tv("আমি আলো, তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
+        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        visibleAvatar = avatar
         val talk = btn("🎤 আলোর সাথে কথা বলো") { show("chat"); listen() }.apply { textSize = 17f; setPadding(dp(14), dp(18), dp(14), dp(18)); background = bg(AC, 24) }
         val qaRow = LinearLayout(this)
         listOf(Triple("▶️", "ইউটিউব", "open:youtube"), Triple("🎵", "টিকটক", "open:tiktok"), Triple("📘", "ফেসবুক", "open:facebook"),
@@ -185,7 +281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(tv("🧠 স্মৃতি", 16f, TX, true))
             addView(tv("আলো তোমার ${memList().size}টি কথা মনে রেখেছে। চ্যাটে বলো, \"মনে রাখো আমার প্রিয় রং নীল\"।", 13f, MUT))
         }
-        return page(hello, sub, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, গেম ও সোশ্যাল পোস্ট", CARD) { show("studio") },
+        return page(hello, sub, avatar, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, গেম ও সোশ্যাল পোস্ট", CARD) { show("studio") },
             btn("🤖 ALO V7 — AI Agent Control Center", CARD) { show("v7") }, tv("দ্রুত কাজ", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(qaRow) }, tv("আলোর মুড", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(moodRow) }, mem)
@@ -194,6 +290,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun chatView(): View {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
+        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        visibleAvatar = avatar
+        top.addView(avatar, LinearLayout.LayoutParams(dp(62), dp(76)))
         top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); stopService(Intent(this, AloTaskService::class.java)); if (gl) toggleGLive() }, rlp())
         liveBtn = btn(if (live) "🔴 লাইভ" else "📞 লাইভ", CARD) { toggleLive() }
@@ -259,6 +358,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("মাঝপথে থামানো (Barge-in)", if (p.getBoolean("bargein", false)) "✅ চালু (ইয়ারফোন লাগবে)" else "বন্ধ (প্রতিধ্বনি কম)") { p.edit().putBoolean("bargein", !p.getBoolean("bargein", false)).apply(); show("settings") },
             row("অ্যাপের অনুমতি", "মাইক, কন্টাক্ট, SMS, কল। Accessibility না খুললে এখানে ⋮ থেকে Allow restricted settings দাও") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))) },
             row("সাধারণ কাজের অনুমতি", if (p.getBoolean("noask", false)) "সাধারণ বাটন-ক্লিকে বারবার জিজ্ঞেস করবে না; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে" else "সাধারণ কাজেও জিজ্ঞেস করবে; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে") { p.edit().putBoolean("noask", !p.getBoolean("noask", false)).apply(); show("settings") },
+            row("চরিত্র নির্বাচন", if ((p.getString("avatar_gender", "female") ?: "female") == "male") "Male 3D-style avatar" else "Female 3D-style avatar") {
+                AlertDialog.Builder(this).setTitle("আলোর চরিত্র")
+                    .setItems(arrayOf("Female চরিত্র", "Male চরিত্র")) { _, which ->
+                        p.edit().putString("avatar_gender", if (which == 0) "female" else "male").apply()
+                        show("settings")
+                    }.show()
+            },
             row("স্বাভাবিক ভয়েস (Gemini)", "এখন: " + (p.getString("gv", "Kore") ?: "Kore") + ". মেয়েলি গলা বেছে নাও") { gvDialog() },
             row("ফোনের রোবট ভয়েস", if (p.getBoolean("sysvoice", false)) "✅ ব্যবহার হচ্ছে" else "বন্ধ। চালু করতে ট্যাপ, বাছাই করতে ধরে রাখো") { p.edit().putBoolean("sysvoice", !p.getBoolean("sysvoice", false)).apply(); show("settings") },
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
@@ -675,16 +781,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             show("settings")
             return
         }
-        val start = "GitHub Actions-এ ALO APK Build শুরু করছি। একটু অপেক্ষা করো…"
+        openWorkStudio("ALO Android APK", "Build প্রস্তুতি", "সংযুক্ত GitHub workflow-তে ALO APK build পাঠানো হচ্ছে।")
+        val start = "ALO-র ভেতর থেকেই APK Build শুরু করছি। একটু অপেক্ষা করো…"
+        recordWork("Build পাঠানো হচ্ছে", "বর্তমান ALO development branch-এ Android build workflow dispatch হচ্ছে।", 12)
         addMsg("model", start)
         bubble("model", start)
         speak(start)
-        AloGitHubBuild.start(this, "feature/alo-v8-universal-agent") { result ->
+        AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar") { result ->
             ui.post {
                 addMsg("model", result)
                 bubble("model", result)
                 speak(result)
-                v7.recordTask("GitHub APK Build", if (result.startsWith("✅")) "done" else if (result.startsWith("❌")) "failed" else "running", result)
+                val ok = result.startsWith("✅")
+                recordWork(if (ok) "Build সম্পন্ন" else if (result.startsWith("❌")) "Build ব্যর্থ" else "Build চলছে", result, if (ok) 100 else 20)
+                v7.recordTask("GitHub APK Build", if (ok) "done" else if (result.startsWith("❌")) "failed" else "running", result)
             }
         }
     }
@@ -931,7 +1041,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gl = false; liveBtn?.text = "📞 লাইভ"; return
         }
         p.edit().putString("liveSys", liveSys()).apply()
-        LiveService.onAction = { t -> ui.post { try { runTags(t) } catch (e: Exception) { toast("কাজটি করা যায়নি") } } }
+        LiveService.onAction = { t -> ui.post {
+            try { runTags(t) } catch (e: Exception) { recordWork("কাজে সমস্যা", e.message ?: "অজানা ত্রুটি"); toast("কাজটি করা যায়নি") }
+        } }
+        LiveService.onSpeechState = { speaking -> ui.post { setAvatarTalking(speaking) } }
         LiveService.onText = { r, t -> ui.post {
             if (r == "user" && pendingVoiceApproval != null) {
                 val answer = t.trim().lowercase()
@@ -944,9 +1057,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@post
                 }
             }
-            val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t)
+            val role = if (r == "user") "user" else "model"
+            addMsg(role, t)
+            if (currentScreen == "work") {
+                recordWork(if (role == "user") "তোমার নির্দেশ" else "আলোর ভয়েস আপডেট", t)
+            } else bubble(role, t)
         } }
-        LiveService.onState = { st -> ui.post { toast(st); if (st.startsWith("❌") || st.startsWith("⚪")) { gl = false; liveBtn?.text = "📞 লাইভ" } } }
+        LiveService.onState = { st -> ui.post {
+            toast(st)
+            if (currentScreen == "work") recordWork("লাইভ সংযোগ", st)
+            if (st.startsWith("❌") || st.startsWith("⚪")) { gl = false; liveBtn?.text = "📞 লাইভ"; setAvatarTalking(false) }
+        } }
         stopSpeak(); sr?.cancel()
         val i = Intent(this, LiveService::class.java).setAction("start")
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
@@ -1064,6 +1185,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakSys(t: String) {
+        setAvatarTalking(true)
         val parts = Regex("[^।?!.\n]+[।?!.\n]*").findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
         parts.forEachIndexed { i, x -> tts.speak(x, TextToSpeech.QUEUE_ADD, null, if (i == parts.lastIndex) "last" else "p$i") }
     }
@@ -1071,11 +1193,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var gen = 0
     private var track: AudioTrack? = null
 
-    private fun stopSpeak() { gen++; try { track?.stop(); track?.release() } catch (e: Exception) {}; track = null; tts.stop() }
+    private fun stopSpeak() { gen++; setAvatarTalking(false); try { track?.stop(); track?.release() } catch (e: Exception) {}; track = null; tts.stop() }
 
     private fun speak(t: String) {
         val c = t.replace(Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D]"), "").trim()
         if (c.isEmpty()) return
+        setAvatarTalking(true)
         val gk = p.getString("key", "") ?: ""
         if (gk.isBlank() || p.getBoolean("sysvoice", false)) { speakSys(c); return }
         val my = ++gen
@@ -1084,7 +1207,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (my != gen) return@thread
             if (pcm == null) { ui.post { speakSys(c) }; return@thread }
             play(pcm, my)
-            if (my == gen) ui.post { if (live && !busy) listen() }
+            if (my == gen) ui.post {
+                setAvatarTalking(false)
+                if (live && !busy) listen()
+            }
         }
     }
 
@@ -1152,7 +1278,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return ok.get()
     }
 
-    private fun agentSay(t: String) { ui.post { bubble("model", t); toast(t.take(60)) } }
+    private fun agentSay(t: String) { ui.post {
+        if (currentScreen == "work") recordWork("আলোর কাজের আপডেট", t) else bubble("model", t)
+        toast(t.take(60))
+    } }
 
     private fun startAgent(task: String) {
         if (AloAccess.inst == null) { toast("কাজ করতে আগে ফোন কন্ট্রোল চালু করো"); startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return }
@@ -1180,8 +1309,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val cmd = act.substringBefore(":").trim().uppercase()
                     val arg = act.substringAfter(":", "").trim()
                     when (cmd) {
-                        "DONE" -> { agentSay("✅ $arg"); ui.post { speak(arg) }; agentOn = false }
-                        "ASK" -> { ui.post { addMsg("model", arg); bubble("model", arg); speak(arg) }; agentOn = false }
+                        "DONE" -> { agentSay("✅ $arg"); recordWork("কাজ সম্পন্ন", arg, 100); ui.post { speak(arg) }; agentOn = false }
+                        "ASK" -> { recordWork("তোমার সিদ্ধান্তের অপেক্ষা", arg); ui.post { addMsg("model", arg); if (currentScreen != "work") bubble("model", arg); speak(arg) }; agentOn = false }
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
                             agentSay("▶ $desc")
@@ -1226,12 +1355,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else -> log.add("একটা পদক্ষেপ বোঝা যায়নি")
                     }
                     v7.updateJob(jobId, "running", log.joinToString("; ").take(500))
+                    recordWork("ফোনে ধাপ সম্পাদন", desc, (10 + step * 2).coerceAtMost(85))
                     if (cmd != "DONE" && cmd != "ASK") log.add(desc)
                 }
                 if (agentOn) agentSay("অনেক ধাপ হয়ে গেছে, এখানে থামলাম। দরকার হলে আবার বলো।")
                 v7.updateJob(jobId, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
                 v7.recordTask(task, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
-            } catch (e: Exception) { agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80)); v7.recordTask(task, "failed", e.message ?: "") }
+            } catch (e: Exception) {
+                recordWork("কাজে ত্রুটি", e.message ?: "অজানা সমস্যা")
+                agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80))
+                v7.recordTask(task, "failed", e.message ?: "")
+            }
             agentOn = false
             ui.post { stopService(Intent(this@MainActivity, AloTaskService::class.java)) }
         }
@@ -1298,6 +1432,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "task" -> {
                         val request = if (b.isBlank()) a else "$a $b"
                         val route = universalAgent.route(request)
+                        openWorkStudio(request, "কাজের পরিকল্পনা", "ধরন: " + route.domain + " • ধাপ: " + (route.stages.firstOrNull() ?: "কাজ বোঝা"))
+                        recordWork("কাজের পরিকল্পনা", route.stages.joinToString(" → "), 8)
                         val jobId = v7.addJob(request, "domain=" + route.domain)
                         v7.updateJob(jobId, "planned", "ধরন: " + route.domain + "; ধাপ: " + route.stages.joinToString(" → "))
                         startAgent(request)
@@ -1305,12 +1441,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "agent" -> {
                         val request = if (b.isBlank()) a else "$a $b"
                         val route = universalAgent.route(request)
-                        showV7Message("All-Agent পরিকল্পনা", "কাজের ধরন: " + route.domain + "\nঅনুমতি লাগবে: " + (if (route.needsConfirmation) "হ্যাঁ" else "প্রয়োজন অনুযায়ী") + "\nধাপসমূহ:\n" + route.stages.mapIndexed { i, stage -> (i + 1).toString() + ". " + stage }.joinToString("\n"))
+                        openWorkStudio(request, "All-Agent পরিকল্পনা", "কাজের ধরন: " + route.domain + " • অনুমতি: " + (if (route.needsConfirmation) "প্রয়োজন" else "প্রয়োজন অনুযায়ী"))
+                        recordWork("পরিকল্পনা প্রস্তুত", route.stages.mapIndexed { i, stage -> (i + 1).toString() + ". " + stage }.joinToString("  •  "), 10)
+                        if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") {
+                            startAgent(request)
+                        } else {
+                            recordWork("পরবর্তী সংযোগ প্রয়োজন", "এই কাজের জন্য নির্দিষ্ট কোডিং/বিল্ড ইঞ্জিন সংযুক্ত না থাকলে আলো বাস্তব কোড বা APK তৈরি হয়েছে বলে দাবি করবে না।", 10)
+                        }
                     }
                     "game" -> {
                         val title = if (a.isBlank()) "নতুন গেম প্রজেক্ট" else a
                         universalAgent.startGameProject(title, b.ifBlank { title })
-                        showV7Message("গেম তৈরির Workflow", universalAgent.gameProjectSummary() + "\n\nএটি ধাপে ধাপে তৈরি হবে; প্রতিটি ধাপে Android build ও পরীক্ষা লাগবে।")
+                        openWorkStudio(title, "গেম প্রজেক্ট পরিকল্পনা", universalAgent.gameProjectSummary())
+                        recordWork("গেমের ধাপ নির্ধারিত", AloUniversalAgent.GAME_STAGES.joinToString(" → "), 8)
+                        recordWork("বাস্তব গেম কোড/অ্যাসেট", "এই আপডেটে লাইভ Workspace ও প্রজেক্ট ট্র্যাকিং যুক্ত হচ্ছে; playable game তৈরির জন্য আলাদা game-engine build pipeline এখনও প্রয়োজন।", 8)
                     }
                     "game_status" -> showV7Message("গেম প্রজেক্ট", universalAgent.gameProjectSummary())
                     "game_next" -> {
