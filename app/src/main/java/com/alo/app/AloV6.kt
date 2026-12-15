@@ -383,7 +383,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val name = p.getString("name", "") ?: ""
         val hello = tv("হ্যালো ${if (name.isEmpty()) "বন্ধু" else name} 🌸", 26f, TX, true)
         val sub = tv("আমি আলো, তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
-        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         visibleAvatar = avatar
         val talk = btn("🎤 আলোর সাথে কথা বলো") { show("chat"); listen() }.apply { textSize = 17f; setPadding(dp(14), dp(18), dp(14), dp(18)); background = bg(AC, 24) }
         val qaRow = LinearLayout(this)
@@ -407,7 +407,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun chatView(): View {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
-        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         visibleAvatar = avatar
         top.addView(avatar, LinearLayout.LayoutParams(dp(62), dp(76)))
         top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
