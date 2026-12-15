@@ -82,6 +82,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     )
     private lateinit var tts: TextToSpeech
     private lateinit var p: SharedPreferences
+    private lateinit var v7: AloV7Core
+    private var pendingV7FileText = ""
+    private var lastV7FileUri: Uri? = null
     private lateinit var content: FrameLayout
     private val ui = Handler(Looper.getMainLooper())
     private val chat = mutableListOf<Msg>()
@@ -94,6 +97,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var input: EditText? = null
     private var micBtn: TextView? = null
     private var liveBtn: TextView? = null
+    private var studioVideoUri: Uri? = null
+    private var studioStatus: TextView? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -111,6 +116,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
+        v7 = AloV7Core(this)
         tts = TextToSpeech(this, this)
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"), 1)
         loadChat()
@@ -120,6 +126,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(nav())
         setContentView(root)
         show("home")
+        val routineTask = intent.getStringExtra("alo_routine_task")
+        if (!routineTask.isNullOrBlank()) ui.postDelayed({ show("chat"); send("রুটিন অনুযায়ী কাজ করো: " + routineTask) }, 500)
     }
 
     override fun onInit(s: Int) {
@@ -148,7 +156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun show(t: String) {
         content.removeAllViews(); chatBox = null; input = null
-        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); else -> homeView() })
+        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); "studio" -> studioView(); "v7" -> v7View(); else -> homeView() })
     }
 
     private fun page(vararg v: View): ScrollView {
@@ -175,7 +183,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(tv("🧠 স্মৃতি", 16f, TX, true))
             addView(tv("আলো তোমার ${memList().size}টি কথা মনে রেখেছে। চ্যাটে বলো, \"মনে রাখো আমার প্রিয় রং নীল\"।", 13f, MUT))
         }
-        return page(hello, sub, talk, tv("দ্রুত কাজ", 15f, MUT, true),
+        return page(hello, sub, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, গেম ও সোশ্যাল পোস্ট", CARD) { show("studio") },
+            btn("🤖 ALO V7 — AI Agent Control Center", CARD) { show("v7") }, tv("দ্রুত কাজ", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(qaRow) }, tv("আলোর মুড", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(moodRow) }, mem)
     }
@@ -184,7 +193,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
         top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); if (gl) toggleGLive() }, rlp())
+        top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); stopService(Intent(this, AloTaskService::class.java)); if (gl) toggleGLive() }, rlp())
         liveBtn = btn(if (live) "🔴 লাইভ" else "📞 লাইভ", CARD) { toggleLive() }
         top.addView(liveBtn, rlp())
         top.addView(btn("📺", CARD) { shareScreen() }, rlp())
@@ -241,7 +250,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("অন্য অ্যাপের উপরে দেখানো", "অ্যাপ খুলতে ও কাজ করতে লাগে") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))) },
             row("মাঝপথে থামানো (Barge-in)", if (p.getBoolean("bargein", false)) "✅ চালু (ইয়ারফোন লাগবে)" else "বন্ধ (প্রতিধ্বনি কম)") { p.edit().putBoolean("bargein", !p.getBoolean("bargein", false)).apply(); show("settings") },
             row("অ্যাপের অনুমতি", "মাইক, কন্টাক্ট, SMS, কল। Accessibility না খুললে এখানে ⋮ থেকে Allow restricted settings দাও") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))) },
-            row("পাঠানো ও কলের আগে জিজ্ঞেস করো", if (p.getBoolean("noask", false)) "❌ বন্ধ (সরাসরি করবে)" else "✅ চালু (নিরাপদ)") { p.edit().putBoolean("noask", !p.getBoolean("noask", false)).apply(); show("settings") },
+            row("সাধারণ কাজের অনুমতি", if (p.getBoolean("noask", false)) "সাধারণ বাটন-ক্লিকে বারবার জিজ্ঞেস করবে না; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে" else "সাধারণ কাজেও জিজ্ঞেস করবে; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে") { p.edit().putBoolean("noask", !p.getBoolean("noask", false)).apply(); show("settings") },
             row("স্বাভাবিক ভয়েস (Gemini)", "এখন: " + (p.getString("gv", "Kore") ?: "Kore") + ". মেয়েলি গলা বেছে নাও") { gvDialog() },
             row("ফোনের রোবট ভয়েস", if (p.getBoolean("sysvoice", false)) "✅ ব্যবহার হচ্ছে" else "বন্ধ। চালু করতে ট্যাপ, বাছাই করতে ধরে রাখো") { p.edit().putBoolean("sysvoice", !p.getBoolean("sysvoice", false)).apply(); show("settings") },
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
@@ -249,6 +258,313 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("স্মৃতি", "${memList().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
             row("সব চ্যাট মুছুন", "হিস্ট্রি ও কথোপকথন") { chat.clear(); ctx = 0; saveChat(); toast("মুছে গেছে") },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
+    }
+
+
+    /* ---------- creator studio ---------- */
+    private fun studioView(): View {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(12)) }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(tv("🛠️ আলো Creator Studio", 22f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(btn("←", CARD) { show("home") })
+        root.addView(header, lp(4))
+        root.addView(tv("অ্যাপ • ওয়েবসাইট • গেম • ভিডিও পোস্ট", 12f, MUT), lp(2))
+        val mode = Spinner(this)
+        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "Game প্রজেক্ট", "Social Media Caption")
+        mode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        root.addView(tv("কী তৈরি করতে চাও?", 14f, TX, true), lp(12))
+        root.addView(mode, lp(2))
+        val prompt = EditText(this).apply {
+            hint = "তোমার আইডিয়া বিস্তারিত লিখো…"; setHintTextColor(MUT); setTextColor(TX); textSize = 14f
+            minLines = 3; gravity = Gravity.TOP; background = bg(CARD, 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        root.addView(prompt, lp(8))
+        val result = EditText(this).apply {
+            hint = "AI তৈরি করা পরিকল্পনা / কোড এখানে আসবে…"; setHintTextColor(MUT); setTextColor(TX); textSize = 12f
+            minLines = 7; gravity = Gravity.TOP; background = bg(CARD, 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        root.addView(result, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(8), 0, dp(8)) })
+        val status = tv("তোমার আইডিয়া লিখে AI দিয়ে তৈরি শুরু করো।", 12f, MUT)
+        studioStatus = status
+        root.addView(status, lp(2))
+        lateinit var generate: TextView
+        generate = btn("✨ AI দিয়ে তৈরি করো") {
+            val idea = prompt.text.toString().trim()
+            if (idea.isBlank()) { toast("আগে তোমার আইডিয়া লিখো"); return@btn }
+            val selected = modes[mode.selectedItemPosition]
+            val instruction = when (mode.selectedItemPosition) {
+                0 -> "তুমি একজন Android/Kotlin engineer। আইডিয়া অনুযায়ী Android app-এর feature list, screen flow, project structure, Kotlin/Gradle/Manifest code ও build steps দাও। বাস্তবে ফাইল বা APK তৈরি হয়েছে বলে দাবি করবে না।"
+                1 -> "তুমি একজন web developer। responsive website-এর complete HTML, CSS, JavaScript code, file structure ও free hosting steps দাও।"
+                2 -> "তুমি একজন game developer। game design, gameplay loop, scenes, assets list, project structure ও starter code দাও।"
+                else -> "তুমি একজন social media strategist। platform অনুযায়ী title, caption, topic ও প্রাসঙ্গিক hashtag তৈরি করো। মিথ্যা দাবি বা অপ্রাসঙ্গিক hashtag দেবে না।"
+            }
+            val userPrompt = "প্রজেক্টের ধরন: $selected\nব্যবহারকারীর আইডিয়া: $idea\nবাংলায় পরিষ্কারভাবে উত্তর দাও। প্রয়োজনীয় কোড code block-এ দাও।"
+            status.text = "⏳ সংযুক্ত Groq / Gemini AI দিয়ে তৈরি হচ্ছে…"
+            generate.isEnabled = false
+            thread {
+                val answer = try { ask(instruction, listOf(Msg("user", userPrompt, System.currentTimeMillis()))) }
+                    catch (e: Exception) { "ত্রুটি: " + (e.message ?: "AI উত্তর পাওয়া যায়নি") }
+                ui.post {
+                    result.setText(answer)
+                    status.text = if (answer.startsWith("ত্রুটি:")) "❌ তৈরি করা যায়নি" else "✅ খসড়া তৈরি হয়েছে। কপি বা Export করতে পারো।"
+                    generate.isEnabled = true
+                }
+            }
+        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        root.addView(generate, lp(8))
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        actions.addView(btn("📋 কপি", CARD) {
+            val clip = ClipData.newPlainText("Alo Creator Studio", result.text.toString())
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+            toast("কোড / লেখা কপি হয়েছে")
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(5), 0) })
+        actions.addView(btn("📤 Export / Share", CARD) {
+            val text = result.text.toString()
+            if (text.isBlank()) toast("আগে কিছু তৈরি করো") else
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "প্রজেক্ট Export করো"))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), 0, 0, 0) })
+        root.addView(actions, lp(8))
+        root.addView(tv("ভিডিও পোস্ট", 16f, TX, true), lp(14))
+        val platform = Spinner(this)
+        platform.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("Facebook", "TikTok", "YouTube"))
+        root.addView(platform, lp(4))
+        root.addView(btn("🎞️ ফোন থেকে ভিডিও নির্বাচন করো", CARD) {
+            try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 730) }
+            catch (e: Exception) { toast("ভিডিও বাছাই করা যাচ্ছে না") }
+        }, lp(4))
+        root.addView(btn("🚀 নির্বাচিত প্ল্যাটফর্মে Share করো") {
+            val uri = studioVideoUri
+            if (uri == null) { toast("আগে ভিডিও নির্বাচন করো"); return@btn }
+            val caption = result.text.toString().take(3500)
+            val pkg = when (platform.selectedItemPosition) {
+                0 -> "com.facebook.katana"
+                1 -> "com.zhiliaoapp.musically"
+                else -> "com.google.android.youtube"
+            }
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri)
+                if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+                clipData = ClipData.newUri(contentResolver, "Alo video", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                val targeted = Intent(share).setPackage(pkg)
+                if (targeted.resolveActivity(packageManager) != null) startActivity(targeted)
+                else startActivity(Intent.createChooser(share, "ভিডিও Share করো"))
+                status.text = "Share স্ক্রিন খোলা হয়েছে। ভিডিও ও লেখা যাচাই করে নিজে Publish চাপো।"
+            } catch (e: Exception) { toast("Share করা যায়নি") }
+        }, lp(4))
+        root.addView(tv("নোট: এই সংস্করণে AI খসড়া, কোড Export এবং ভিডিও Share করা যায়। APK build/install ও সরাসরি social publishing-এর জন্য পরের ধাপে GitHub build connection এবং platform OAuth/API অনুমোদন যুক্ত করতে হবে।", 10f, MUT), lp(8))
+        return root
+    }
+
+
+    /* ---------- ALO V7 agent control center ---------- */
+    private fun repairV7Setup() {
+        if (p.getString("groq", "").isNullOrBlank() && p.getString("key", "").isNullOrBlank()) {
+            toast("প্রথমে Groq বা Gemini API key সেট করো")
+            show("settings")
+            return
+        }
+        if (AloAccess.inst == null) {
+            toast("ফোন নিয়ন্ত্রণের Accessibility চালু করতে হবে")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 780)
+            return
+        }
+        v7.recordTask("ALO সেটআপ পরীক্ষা", "done", "স্থানীয় সেটআপে দৃশ্যমান সমস্যা পাওয়া যায়নি")
+        showV7Message("ALO Setup Repair", "প্রাথমিক সেটআপ ঠিক আছে। যদি কোনো নির্দিষ্ট কাজ ব্যর্থ হয়, কাজের ইতিহাস থেকে তার বিবরণ দেখো।")
+    }
+
+    private fun showV7Message(title: String, message: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("ঠিক আছে", null).show()
+    }
+
+    private fun v7View(): View {
+        val routines = v7.routines().joinToString("\n") { "• " + it.optString("title") + if (it.optBoolean("daily")) " (প্রতিদিন)" else "" }
+        val routineText = if (routines.isBlank()) "এখনো কোনো রুটিন নেই।" else routines
+        val history = v7.taskHistory().take(8).joinToString("\n") { "• " + it.optString("status") + ": " + it.optString("title") }
+        val provider = when (v7.provider()) { "groq" -> "Groq"; "gemini" -> "Gemini"; else -> "Auto fallback" }
+        return page(
+            tv("🤖 ALO V7 Agent", 24f, TX, true),
+            tv("ফোন, স্মৃতি, রুটিন, কাজের ইতিহাস ও AI টুল এক জায়গা থেকে পরিচালনা করো।", 13f, MUT),
+            card().apply {
+                addView(tv("AI Provider: $provider", 16f, TX, true))
+                addView(tv("Auto মানে Groq আগে, Gemini fallback।", 12f, MUT))
+                addView(btn("AI Provider পরিবর্তন", CARD) {
+                    val labels = arrayOf("Auto fallback", "Groq অগ্রাধিকার", "Gemini অগ্রাধিকার")
+                    val values = arrayOf("auto", "groq", "gemini")
+                    AlertDialog.Builder(this@MainActivity).setTitle("AI Provider").setItems(labels) { _, i ->
+                        v7.setProvider(values[i]); show("v7")
+                    }.show()
+                }, lp(8))
+            },
+            card().apply {
+                addView(tv("📱 ফোন ও অ্যাপ নিয়ন্ত্রণ", 16f, TX, true))
+                addView(tv("Accessibility চালু থাকলে অ্যাপ খোলা, স্ক্রিনের লেখা পড়া, বাটন ও টেক্সট ফিল্ড নিয়ন্ত্রণ করা যায়।", 12f, MUT))
+                addView(btn("ইনস্টল করা অ্যাপ দেখো", CARD) { showApps() }, lp(8))
+                addView(btn("Accessibility সেটিংস", CARD) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, lp(6))
+                addView(btn("ডিভাইসের অবস্থা", CARD) { showV7Message("ডিভাইস মনিটর", v7.deviceStatus()) }, lp(6))
+            },
+            card().apply {
+                addView(tv("📂 ফাইল পরিচালনা", 16f, TX, true))
+                addView(tv("Android-এর নিরাপদ ফাইল পিকার দিয়ে ফাইল খোলা ও নতুন TXT ফাইল তৈরি করা যাবে।", 12f, MUT))
+                addView(btn("ফাইল ব্রাউজ / নির্বাচন", CARD) { openV7Files() }, lp(8))
+                addView(btn("নতুন TXT ফাইল তৈরি", CARD) { createV7TextFile() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল পড়ো", CARD) { readV7File() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল Share", CARD) { shareV7File() }, lp(6))
+                addView(btn("নির্বাচিত ফাইল মুছো", CARD) { deleteV7File() }, lp(6))
+            },
+            card().apply {
+                addView(tv("⏰ রুটিন ও ব্যাকগ্রাউন্ড রিমাইন্ডার", 16f, TX, true))
+                addView(tv(routineText, 12f, MUT))
+                addView(btn("নতুন রুটিন যোগ", CARD) { addRoutineDialog() }, lp(8))
+                addView(btn("শেষ রুটিন Undo", CARD) { toast(v7.undoLast()); show("v7") }, lp(6))
+            },
+            card().apply {
+                addView(tv("🧠 স্মৃতি ও নতুন দক্ষতা", 16f, TX, true))
+                addView(tv("সংরক্ষিত স্মৃতি: " + (memList().size + v7.memories().size) + " • কাস্টম দক্ষতা: " + v7.skills().size, 12f, MUT))
+                addView(btn("নতুন স্মৃতি যোগ", CARD) {
+                    val e = EditText(this@MainActivity)
+                    AlertDialog.Builder(this@MainActivity).setTitle("আলো কী মনে রাখবে?").setView(e)
+                        .setPositiveButton("সেভ") { _, _ -> val s = e.text.toString().trim(); if (s.isNotBlank()) { memAdd(s); v7.addMemory(s) }; show("v7") }
+                        .setNegativeButton("বাতিল", null).show()
+                }, lp(8))
+                addView(btn("নতুন দক্ষতা / Skill তৈরি", CARD) { addSkillDialog() }, lp(6))
+            },
+            card().apply {
+                addView(tv("🔐 অনুমতি ব্যবস্থাপনা", 16f, TX, true))
+                addView(tv("সাধারণ নিরাপদ কাজের অনুমতি সাময়িকভাবে মনে রাখা যায়; কল, মেসেজ, কেনাকাটা ও মোছার মতো কাজের জন্য প্রতিবার নতুন সম্মতি লাগবে।", 12f, MUT))
+                addView(btn("সাধারণ কাজের অনুমতি ২৪ ঘণ্টা", CARD) { v7.grantScope("ordinary_actions", 24); toast("সাময়িক অনুমতি সংরক্ষিত") }, lp(8))
+            },
+            card().apply {
+                addView(tv("🛡️ ডায়াগনস্টিক ও কাজের রিপোর্ট", 16f, TX, true))
+                addView(btn("নিজে পরীক্ষা / সমস্যা শনাক্ত", CARD) { showV7Message("ALO Diagnostics", v7.diagnostics()) }, lp(8))
+                addView(btn("সমস্যা ঠিক করার চেষ্টা", CARD) { repairV7Setup() }, lp(6))
+                addView(btn("কাজের ইতিহাস", CARD) { showV7Message("সাম্প্রতিক কাজ", if (history.isBlank()) "এখনো কাজের রেকর্ড নেই।" else history) }, lp(6))
+                addView(btn("সম্পূর্ণ রিপোর্ট", CARD) { showV7Message("ALO V7 Report", v7.report()) }, lp(6))
+            },
+            tv("নোট: রুটিন এখন নোটিফিকেশন-ভিত্তিক রিমাইন্ডার; AI নিজে থেকে ব্যাকগ্রাউন্ডে কাজ চালানোর জন্য আলাদা সার্ভিস প্রয়োজন।", 11f, MUT)
+        )
+    }
+
+    private fun showApps() {
+        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launch, 0).sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        if (apps.isEmpty()) { toast("কোনো অ্যাপ পাওয়া যায়নি"); return }
+        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
+        val dialog = AlertDialog.Builder(this).setTitle("ফোনের অ্যাপ").setItems(labels) { _, i ->
+            val info = apps[i].activityInfo
+            try {
+                val target = packageManager.getLaunchIntentForPackage(info.packageName) ?: return@setItems
+                startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                v7.recordTask("অ্যাপ খোলা: " + labels[i], "done")
+            } catch (e: Exception) { v7.recordTask("অ্যাপ খোলা: " + labels[i], "failed", e.message ?: "") }
+        }.setNegativeButton("বন্ধ", null).create()
+        dialog.setOnShowListener {
+            dialog.listView.setOnItemLongClickListener { _, _, position, _ ->
+                val pkg = apps[position].activityInfo.packageName
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+                true
+            }
+        }
+        dialog.show()
+    }
+
+    private fun openV7Files() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+        startActivityForResult(i, 740)
+    }
+
+    private fun readV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(12000); val count = stream.read(buffer)
+                if (count > 0) String(buffer, 0, count, Charsets.UTF_8) else ""
+            } ?: "ফাইলটি পড়া যায়নি।"
+            showV7Message("ফাইলের বিষয়বস্তু", text)
+            v7.recordTask("ফাইল পড়া", "done", uri.toString())
+        } catch (e: Exception) {
+            v7.recordTask("ফাইল পড়া", "failed", e.message ?: "")
+            toast("ফাইলটি পড়া যায়নি")
+        }
+    }
+
+    private fun shareV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        try {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = contentResolver.getType(uri) ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, "ALO file", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "ফাইল Share করো"))
+            v7.recordTask("ফাইল Share", "handed_off", uri.toString())
+        } catch (e: Exception) { toast("ফাইল Share করা যায়নি") }
+    }
+
+    private fun deleteV7File() {
+        val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
+        confirm("নির্বাচিত ফাইলটি স্থায়ীভাবে মুছতে চাও?") {
+            try {
+                val deleted = android.provider.DocumentsContract.deleteDocument(contentResolver, uri)
+                if (deleted) { lastV7FileUri = null; v7.recordTask("ফাইল মুছে ফেলা", "done", uri.toString()); toast("ফাইল মুছে ফেলা হয়েছে") }
+                else toast("এই ফাইল প্রদানকারী মুছে ফেলার অনুমতি দেয়নি")
+            } catch (e: Exception) { v7.recordTask("ফাইল মুছে ফেলা", "failed", e.message ?: ""); toast("ফাইল মুছে ফেলা যায়নি") }
+        }
+    }
+
+    private fun createV7TextFile() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        val name = EditText(this).apply { hint = "ফাইলের নাম"; setText("alo-note.txt") }
+        val body = EditText(this).apply { hint = "ফাইলের লেখা"; minLines = 4; gravity = Gravity.TOP }
+        box.addView(name); box.addView(body)
+        AlertDialog.Builder(this).setTitle("নতুন TXT ফাইল").setView(box)
+            .setPositiveButton("ফাইল তৈরি") { _, _ ->
+                pendingV7FileText = body.text.toString()
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, name.text.toString().ifBlank { "alo-note.txt" })
+                startActivityForResult(i, 741)
+            }.setNegativeButton("বাতিল", null).show()
+    }
+
+    private fun addRoutineDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        val title = EditText(this).apply { hint = "রুটিনের নাম" }
+        val instruction = EditText(this).apply { hint = "কী মনে করিয়ে দেবে?"; minLines = 2 }
+        val daily = CheckBox(this).apply { text = "প্রতিদিন পুনরাবৃত্তি" }
+        box.addView(title); box.addView(instruction); box.addView(daily)
+        AlertDialog.Builder(this).setTitle("নতুন রুটিন").setView(box)
+            .setPositiveButton("সময় বেছে নাও") { _, _ ->
+                val t = title.text.toString().ifBlank { "আলোর রুটিন" }
+                val d = instruction.text.toString().ifBlank { "তোমার নির্ধারিত কাজের সময় হয়েছে।" }
+                val now = java.util.Calendar.getInstance()
+                android.app.TimePickerDialog(this, { _, hour, minute ->
+                    val at = java.util.Calendar.getInstance().apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, minute); set(java.util.Calendar.SECOND, 0)
+                        if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }.timeInMillis
+                    v7.saveRoutine(t, d, at, daily.isChecked)
+                    toast("রুটিন সংরক্ষিত হয়েছে"); show("v7")
+                }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
+            }.setNegativeButton("বাতিল", null).show()
+    }
+
+    private fun addSkillDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        val name = EditText(this).apply { hint = "দক্ষতার নাম" }
+        val instruction = EditText(this).apply { hint = "এই দক্ষতা কীভাবে কাজ করবে?"; minLines = 3; gravity = Gravity.TOP }
+        box.addView(name); box.addView(instruction)
+        AlertDialog.Builder(this).setTitle("কাস্টম দক্ষতা তৈরি").setView(box)
+            .setPositiveButton("সেভ") { _, _ ->
+                v7.saveSkill(name.text.toString(), instruction.text.toString())
+                toast("দক্ষতা সংরক্ষণ করা হয়েছে"); show("v7")
+            }.setNegativeButton("বাতিল", null).show()
     }
 
     /* ---------- dialogs ---------- */
@@ -311,7 +627,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val a = JSONArray(p.getString("mem", "[]")); return (0 until a.length()).map { a.getString(it) }
     }
     private fun memAdd(s: String) {
-        val a = JSONArray(p.getString("mem", "[]")); a.put(s); p.edit().putString("mem", a.toString()).apply(); toast("মনে রাখলাম 💜")
+        val a = JSONArray(p.getString("mem", "[]")); a.put(s); p.edit().putString("mem", a.toString()).apply(); v7.addMemory(s); toast("মনে রাখলাম 💜")
     }
     private fun loadChat() {
         try {
@@ -335,6 +651,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
+            (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
+            "অতিরিক্ত কাজের ট্যাগ: [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সুন্দর করে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\n" +
             "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
@@ -356,16 +674,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
-        if (gq.isNotBlank()) {
+        val provider = p.getString("v7_provider", "auto") ?: "auto"
+        if (gq.isNotBlank() && provider != "gemini") {
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", GROQ).put("messages", m).put("max_tokens", 300), gq)
+                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", p.getString("groqModel", GROQ) ?: GROQ).put("messages", m).put("max_tokens", 300), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
         val gk = p.getString("key", "") ?: ""
-        if (gk.isNotBlank()) {
+        if (gk.isNotBlank() && provider != "groq") {
             val contents = JSONArray()
             h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
             val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
@@ -386,6 +705,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun send(text: String) {
         val t = text.trim(); if (t.isEmpty() || busy) return
         busy = true; input?.setText("")
+        val taskId = v7.addJob(t)
         addMsg("user", t); bubble("user", t)
         val el = bubble("model", "…")
         thread {
@@ -393,10 +713,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ui.post {
                 busy = false; screenCtx = null
                 if (out.startsWith("__ERR__")) {
+                    v7.updateJob(taskId, "failed", out.removePrefix("__ERR__").take(300)); v7.recordTask(t, "failed", out.removePrefix("__ERR__").take(300))
                     el.text = "⚠️ এখন উত্তর আনা গেল না। একটু পরে আবার বলো।\n" + out.removePrefix("__ERR__").take(160)
                     chat.removeAt(chat.size - 1); saveChat()
                 } else {
                     val clean = out.replace(Regex("\\[\\[.*?]]"), "").trim()
+                    v7.updateJob(taskId, "done", clean.take(300)); v7.recordTask(t, "done", clean.take(300))
                     el.text = clean; addMsg("model", clean); speak(clean); runTags(out)
                 }
             }
@@ -406,18 +728,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /* ---------- voice ---------- */
     private var gl = false
     private var voiceOk = false
+    private var pendingVoiceApproval: ((Boolean) -> Unit)? = null
 
     private fun liveSys(): String {
         val name = p.getString("name", "") ?: ""
         val mem = memList()
+        val recent = chat.takeLast(16).joinToString("\n") { (if (it.r == "user") "ব্যবহারকারী: " else "আলো: ") + it.t.take(500) }
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
+            (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\\n$recent\\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
-            "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। " +
-            "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
+            "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
+            "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। ফোন নিজে নিশ্চিতকরণ চাইলে ব্যবহারকারীর স্পষ্ট হ্যাঁ/না না শোনা পর্যন্ত অপেক্ষা করো। ভিডিও YouTube-এ পাঠাতে [[ytupload]] ব্যবহার করো; এটি শুধু YouTube শেয়ার স্ক্রিন খোলে, চূড়ান্ত Publish ব্যবহারকারী করবেন। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
     }
 
     private fun toggleGLive() {
@@ -426,13 +751,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gl = false; liveBtn?.text = "📞 লাইভ"; return
         }
         p.edit().putString("liveSys", liveSys()).apply()
-        LiveService.onAction = { t -> ui.post { voiceOk = true; try { runTags(t) } catch (e: Exception) {}; voiceOk = false } }
-        LiveService.onText = { r, t -> ui.post { val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t) } }
+        LiveService.onAction = { t -> ui.post { try { runTags(t) } catch (e: Exception) { toast("কাজটি করা যায়নি") } } }
+        LiveService.onText = { r, t -> ui.post {
+            if (r == "user" && pendingVoiceApproval != null) {
+                val answer = t.trim().lowercase()
+                val yes = Regex("^(হ্যাঁ|হ্যা|জি|জ্বি|ঠিক আছে|করো|অনুমতি দিলাম|yes|yeah|ok|okay)(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                val no = Regex("^(না|নাহ|করো না|বাতিল|থামো|no|nope|cancel)(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                if (yes || no) {
+                    addMsg("user", t); bubble("user", t)
+                    val action = pendingVoiceApproval; pendingVoiceApproval = null
+                    action?.invoke(yes)
+                    return@post
+                }
+            }
+            val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t)
+        } }
         LiveService.onState = { st -> ui.post { toast(st); if (st.startsWith("❌") || st.startsWith("⚪")) { gl = false; liveBtn?.text = "📞 লাইভ" } } }
         stopSpeak(); sr?.cancel()
         val i = Intent(this, LiveService::class.java).setAction("start")
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         gl = true; liveBtn?.text = "🔴 লাইভ"
+    }
+
+    private fun uploadYouTubeVideo() {
+        val uri = studioVideoUri
+        if (uri != null) { shareVideoToYouTube(uri); return }
+        toast("YouTube-এ দেওয়ার ভিডিওটি বেছে নাও")
+        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE), 731)
+    }
+
+    private fun shareVideoToYouTube(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            send.setPackage("com.google.android.youtube")
+            startActivity(send)
+            toast("YouTube খুলেছে—শিরোনাম, বিবরণ ও Publish নিজে যাচাই করে সম্পন্ন করো")
+        } catch (e: Exception) {
+            send.setPackage(null)
+            try { startActivity(Intent.createChooser(send, "ভিডিও YouTube-এ শেয়ার করো")) }
+            catch (x: Exception) { toast("YouTube শেয়ার অপশন পাওয়া যায়নি") }
+        }
     }
 
     private fun shareScreen() {
@@ -443,9 +801,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == 77 && resultCode == RESULT_OK && data != null)
-            startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
         super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            77 -> if (resultCode == RESULT_OK && data != null) {
+                startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
+            }
+            730 -> if (resultCode == Activity.RESULT_OK) {
+                studioVideoUri = data?.data
+                studioStatus?.text = if (studioVideoUri != null)
+                    "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
+                else "ভিডিও নির্বাচন বাতিল হয়েছে।"
+            }
+            731 -> if (resultCode == Activity.RESULT_OK && data?.data != null) shareVideoToYouTube(data.data!!)
+            740 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                lastV7FileUri = uri
+                try { val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) {}
+                v7.recordTask("ফাইল নির্বাচন", "done", uri.lastPathSegment ?: uri.toString())
+                showV7Message("ফাইল নির্বাচন", "নির্বাচিত ফাইলের URI:\n$uri")
+            }
+            741 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                try {
+                    contentResolver.openOutputStream(data.data!!)?.use { it.write(pendingV7FileText.toByteArray(Charsets.UTF_8)) }
+                    v7.recordTask("TXT ফাইল তৈরি", "done", data.data!!.toString())
+                    toast("ফাইল তৈরি হয়েছে")
+                } catch (e: Exception) {
+                    v7.recordTask("TXT ফাইল তৈরি", "failed", e.message ?: "")
+                    toast("ফাইল লেখা যায়নি")
+                }
+                pendingV7FileText = ""
+            }
+        }
     }
 
     private var screenCtx: String? = null
@@ -569,14 +955,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var agentOn = false
 
     private fun confirmBlocking(msg: String): Boolean {
-        if (p.getBoolean("noask", false)) return true
         val latch = CountDownLatch(1); val ok = AtomicBoolean(false)
         ui.post {
-            AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
-                .setPositiveButton("হ্যাঁ") { _, _ -> ok.set(true); latch.countDown() }
-                .setNegativeButton("না") { _, _ -> latch.countDown() }.show()
+            if (gl) {
+                val prompt = "$msg\\nলাইভ কলে মুখে স্পষ্ট করে হ্যাঁ অথবা না বলো।"
+                pendingVoiceApproval = { approved -> ok.set(approved); latch.countDown() }
+                addMsg("model", prompt); bubble("model", prompt); speakSys(prompt)
+            } else {
+                AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
+                    .setPositiveButton("হ্যাঁ") { _, _ -> ok.set(true); latch.countDown() }
+                    .setNegativeButton("না") { _, _ -> latch.countDown() }.show()
+            }
         }
         latch.await(60, TimeUnit.SECONDS)
+        ui.post { if (latch.count > 0L) pendingVoiceApproval = null }
         return ok.get()
     }
 
@@ -586,18 +978,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (AloAccess.inst == null) { toast("কাজ করতে আগে ফোন কন্ট্রোল চালু করো"); startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return }
         if (agentOn) { toast("আগের কাজ চলছে। থামাতে ⏹ চাপো"); return }
         agentOn = true
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, AloTaskService::class.java)) else startService(Intent(this, AloTaskService::class.java)) } catch (_: Exception) {}
         val name = p.getString("name", "") ?: ""
         val log = mutableListOf<String>()
         thread {
             try {
-                for (step in 1..14) {
+                val jobId = v7.addJob(task)
+                v7.recordTask(task, "started")
+                for (step in 1..30) {
                     if (!agentOn) break
                     Thread.sleep(1500)
                     val sysA = "তুমি একটি ফোন-চালানো এজেন্ট। ব্যবহারকারী" + (if (name.isNotEmpty()) " ($name)" else "") + "-র কাজ: $task\n" +
                         "এ পর্যন্ত যা করেছ: " + (if (log.isEmpty()) "কিছু না" else log.joinToString("; ")) + "\n" +
                         "ফোনের স্ক্রিনে এখন যা দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + AloAccess.dump() + "\n\n" +
                         "পরের মাত্র একটি পদক্ষেপ বেছে শুধু একটি লাইনে দাও: ACTION|ছোট বাংলা বর্ণনা\n" +
-                        "ACTION হতে পারে: OPEN:youtube বা tiktok বা facebook বা whatsapp বা maps, CLICK:বাটনের হুবহু লেখা, TYPE:লেখা, SCROLL:down বা up, BACK, HOME, WAIT, ASK:ব্যবহারকারীকে নাম ধরে ডেকে প্রশ্ন, DONE:শেষ বার্তা।\n" +
+                        "ACTION হতে পারে: OPEN:youtube বা tiktok বা facebook বা whatsapp বা maps, CLICK:বাটনের হুবহু লেখা, TYPE:লেখা, SCROLL:down বা up, BACK, HOME, WAIT, SMS:নম্বর::বার্তা, CALL:নম্বর, WA:নম্বর::বার্তা, FILES, APPS, DEVICE, REPORT, UNDO, ROUTINE, SKILL, ASK:প্রশ্ন, DONE:শেষ বার্তা।\n" +
                         "কাজ স্পষ্ট না বুঝলে ASK দাও। টাকা পাঠানো, কেনা, মোছা, পাসওয়ার্ডের মতো ঝুঁকির কাজে আগে ASK দাও। কাজ শেষ হলে DONE দাও।"
                     val r = ask(sysA, listOf(Msg("user", "পরের পদক্ষেপ কী?", 0L))).trim().lines().first { it.isNotBlank() }
                     val act = r.substringBefore("|").trim()
@@ -610,7 +1005,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
                             agentSay("▶ $desc")
-                            val risky = Regex("send|pay|buy|delete|confirm|transfer|order|পাঠান|কিনুন|মুছ|পেমেন্ট|ট্রান্সফার", RegexOption.IGNORE_CASE).containsMatchIn(arg)
+                            val risky = Regex("send|call|pay|buy|delete|remove|clear|confirm|transfer|order|trash|পাঠান|পাঠাও|কল|মুছ|ডিলিট|সরাও|পেমেন্ট|ট্রান্সফার|নিশ্চিত", RegexOption.IGNORE_CASE).containsMatchIn(arg)
                             if (risky && !confirmBlocking("আলো \"$arg\" বাটনে চাপ দিতে চায়। দেব?")) { agentOn = false; agentSay("ঠিক আছে, থামলাম।") }
                             else if (!AloAccess.click(arg, false)) log.add("\"$arg\" বাটন পাওয়া যায়নি")
                         }
@@ -618,19 +1013,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "SCROLL" -> { agentSay("▶ $desc"); AloAccess.scroll(arg.lowercase() != "up") }
                         "BACK" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                         "HOME" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
+                        "SMS" -> {
+                            val number = arg.substringBefore("::").trim()
+                            val message = arg.substringAfter("::", "").trim()
+                            if (number.isBlank() || message.isBlank()) log.add("SMS নম্বর বা বার্তা অসম্পূর্ণ")
+                            else if (confirmBlocking("$number নম্বরে এই SMS পাঠাব?\\n$message")) {
+                                @Suppress("DEPRECATION") val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+                                sm.sendMultipartTextMessage(num(number), null, sm.divideMessage(message), null, null)
+                                log.add("SMS পাঠানো হয়েছে: $number")
+                            } else { agentOn = false; agentSay("SMS বাতিল করা হয়েছে।") }
+                        }
+                        "CALL" -> {
+                            val number = num(arg)
+                            if (confirmBlocking("$number নম্বরে কল করব?")) startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
+                            else { agentOn = false; agentSay("কল বাতিল করা হয়েছে।") }
+                        }
+                        "WA" -> {
+                            val number = num(arg.substringBefore("::")).filter { it.isDigit() }
+                            val message = arg.substringAfter("::", "")
+                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\\n$message"))
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=" + Uri.encode(message))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            else { agentOn = false; agentSay("WhatsApp কাজ বাতিল করা হয়েছে।") }
+                        }
+                        "FILES" -> ui.post { openV7Files() }
+                        "APPS" -> ui.post { showApps() }
+                        "DEVICE" -> ui.post { showV7Message("ডিভাইস মনিটর", v7.deviceStatus()) }
+                        "REPORT" -> ui.post { showV7Message("ALO V7 রিপোর্ট", v7.report()) }
+                        "UNDO" -> agentSay(v7.undoLast())
+                        "ROUTINE" -> ui.post { addRoutineDialog() }
+                        "SKILL" -> ui.post { addSkillDialog() }
                         "WAIT" -> Thread.sleep(2000)
                         else -> log.add("একটা পদক্ষেপ বোঝা যায়নি")
                     }
+                    v7.updateJob(jobId, "running", log.joinToString("; ").take(500))
                     if (cmd != "DONE" && cmd != "ASK") log.add(desc)
                 }
                 if (agentOn) agentSay("অনেক ধাপ হয়ে গেছে, এখানে থামলাম। দরকার হলে আবার বলো।")
-            } catch (e: Exception) { agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80)) }
+                v7.updateJob(jobId, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
+                v7.recordTask(task, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
+            } catch (e: Exception) { agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80)); v7.recordTask(task, "failed", e.message ?: "") }
             agentOn = false
+            ui.post { stopService(Intent(this@MainActivity, AloTaskService::class.java)) }
         }
     }
 
     private fun confirm(msg: String, ok: () -> Unit) = AlertDialog.Builder(this).setMessage(msg).setPositiveButton("হ্যাঁ") { _, _ -> ok() }.setNegativeButton("না", null).show()
-    private fun guard(msg: String, ok: () -> Unit) { if (voiceOk || p.getBoolean("noask", false)) ok() else confirm(msg, ok) }
+    private fun guard(msg: String, ok: () -> Unit) {
+        val sensitive = Regex("কল|মেসেজ|পাঠান|পাঠাব|মুছ|ডিলিট|delete|send|call|remove|trash|নিশ্চিত|confirm|pay|payment|transfer|কিনুন|কেনা", RegexOption.IGNORE_CASE).containsMatchIn(msg)
+        if (sensitive && gl) {
+            pendingVoiceApproval = { approved -> if (approved) ok() else toast("ঠিক আছে, কাজটি বাতিল করেছি") }
+            val prompt = "$msg\nমুখে বলো: হ্যাঁ অথবা না।"
+            addMsg("model", prompt); bubble("model", prompt); speakSys(prompt)
+        } else if (!sensitive && (p.getBoolean("noask", false) || v7.hasScope("ordinary_actions"))) ok() else confirm(msg, ok)
+    }
     private fun acc(f: () -> Unit) { if (AloAccess.inst == null) toast("সেটিংসে গিয়ে ফোন কন্ট্রোল চালু করো") else f() }
 
     private fun num(a: String): String {
@@ -654,6 +1089,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (k) {
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
+                    "ytupload" -> guard("নির্বাচিত ভিডিওটি YouTube-এ শেয়ার স্ক্রিনে পাঠাব?") { uploadYouTubeVideo() }
+                    "screen" -> shareScreen()
                     "wa" -> {
                         val d = num(a).filter { it.isDigit() }; val n = if (d.startsWith("01")) "88$d" else d
                         guard("$n নম্বরে হোয়াটসঅ্যাপ মেসেজ পাঠাব?\n\n$b") {
@@ -668,6 +1105,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "tel" -> { val n = num(a); guard("$n নম্বরে কল করব?") { startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$n"))) } }
                     "copy" -> { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("alo", a)); toast("কপি হয়েছে") }
                     "mem" -> memAdd(a)
+                    "apps" -> showApps()
+                    "files" -> openV7Files()
+                    "device" -> showV7Message("ডিভাইস মনিটর", v7.deviceStatus())
+                    "report" -> showV7Message("ALO V7 রিপোর্ট", v7.report())
+                    "undo" -> toast(v7.undoLast())
+                    "routine" -> addRoutineDialog()
+                    "skill" -> addSkillDialog()
+                    "repair" -> repairV7Setup()
                     "task" -> startAgent(if (b.isBlank()) a else "$a $b")
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                     "home" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
@@ -750,7 +1195,7 @@ class LiveService : Service() {
 {"name":"list_apps","description":"ফোনে ইনস্টল করা অ্যাপের নামের তালিকা দেয়"},
 {"name":"open_app","description":"নাম বলে একটি অ্যাপ খোলে","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
 {"name":"screen_text","description":"ফোনের স্ক্রিনে এখন যে লেখা ও বাটন আছে তা পড়ে"},
-{"name":"phone_do","description":"ফোনে কাজ করে। tag এর উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]]","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
+{"name":"phone_do","description":"ফোনে কাজ করে। tag এর উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[ytupload]] [[screen]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]]","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
 ]}"""
     }
     private var ws: WebSocket? = null
