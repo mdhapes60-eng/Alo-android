@@ -679,7 +679,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val a = JSONArray(p.getString("mem", "[]")); return (0 until a.length()).map { a.getString(it) }
     }
     private fun memAdd(s: String) {
-        val a = JSONArray(p.getString("mem", "[]")); a.put(s); p.edit().putString("mem", a.toString()).apply(); v7.addMemory(s); toast("মনে রাখলাম 💜")
+        val value = s.trim().take(500)
+        if (value.isBlank()) return
+        val a = JSONArray(p.getString("mem", "[]"))
+        val exists = (0 until a.length()).any { a.optString(it).equals(value, true) }
+        if (!exists) {
+            a.put(value)
+            while (a.length() > 150) a.remove(0)
+            p.edit().putString("mem", a.toString()).apply()
+        }
+        v7.addMemory(value)
+        toast(if (exists) "এটি আগেই স্মৃতিতে আছে 💜" else "মনে রাখলাম 💜")
     }
     private fun loadChat() {
         try {
