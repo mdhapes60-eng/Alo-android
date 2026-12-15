@@ -125,7 +125,8 @@ class AloV7Core(private val context: Context) {
     private fun scheduleRoutine(id: Int, title: String, instruction: String, at: Long, daily: Boolean) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AloRoutineReceiver::class.java)
-            .putExtra("id", id).putExtra("title", title).putExtra("instruction", instruction).putExtra("daily", daily)
+            .putExtra("id", id).putExtra("title", title).putExtra("instruction", instruction)
+            .putExtra("daily", daily).putExtra("scheduled_at", at)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         val pi = PendingIntent.getBroadcast(context, id, intent, flags)
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.coerceAtLeast(System.currentTimeMillis() + 1000), pi)
@@ -242,6 +243,7 @@ class AloRoutineReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "আলোর রুটিন"
         val instruction = intent.getStringExtra("instruction") ?: "তোমার নির্ধারিত কাজের সময় হয়েছে।"
         val daily = intent.getBooleanExtra("daily", false)
+        val scheduledAt = intent.getLongExtra("scheduled_at", System.currentTimeMillis())
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("alo_routines", "আলোর রুটিন", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("alo_routine_task", instruction),
@@ -253,12 +255,14 @@ class AloRoutineReceiver : BroadcastReceiver() {
         AloV7Core(context).recordTask("রুটিন নোটিফিকেশন: $title", "notified", instruction)
         if (daily) {
             val next = java.util.Calendar.getInstance().apply {
-                timeInMillis = System.currentTimeMillis()
-                add(java.util.Calendar.DAY_OF_YEAR, 1)
+                timeInMillis = scheduledAt
+                do { add(java.util.Calendar.DAY_OF_YEAR, 1) }
+                while (timeInMillis <= System.currentTimeMillis())
             }.timeInMillis
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val repeat = Intent(context, AloRoutineReceiver::class.java).putExtra("id", id)
-                .putExtra("title", title).putExtra("instruction", instruction).putExtra("daily", true)
+                .putExtra("title", title).putExtra("instruction", instruction)
+                .putExtra("daily", true).putExtra("scheduled_at", next)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, PendingIntent.getBroadcast(context, id, repeat, flags))
         }
