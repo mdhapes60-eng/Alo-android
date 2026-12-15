@@ -88,6 +88,19 @@ object AloProjectEngine {
 
     fun previewHtml(project: Project): String? {
         val file = project.files.firstOrNull { it.name.equals("index.html", true) } ?: return null
-        return readFile(project, file)
+        var html = readFile(project, file)
+        val css = project.files.firstOrNull { it.name.equals("style.css", true) }?.let { readFile(project, it) }
+        val js = project.files.firstOrNull { it.name.equals("app.js", true) }
+            ?: project.files.firstOrNull { it.name.equals("game.js", true) }
+        if (!css.isNullOrBlank()) {
+            html = html.replace(Regex("<link[^>]+href=[\"']style\\.css[\"'][^>]*>", RegexOption.IGNORE_CASE),
+                "<style>\n$css\n</style>")
+        }
+        if (js != null) {
+            val source = readFile(project, js).replace("</script>", "<\\/script>", ignoreCase = true)
+            html = html.replace(Regex("<script[^>]+src=[\"'](?:app|game)\\.js[\"'][^>]*>\\s*</script>", RegexOption.IGNORE_CASE),
+                "<script>\n$source\n</script>")
+        }
+        return html
     }
 }
