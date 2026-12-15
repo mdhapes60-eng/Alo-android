@@ -26,6 +26,10 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
         setZOrderOnTop(false)
     }
     fun setTalking(value: Boolean) { avatarRenderer.talking = value }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onResume()
+    }
     override fun onDetachedFromWindow() {
         onPause()
         super.onDetachedFromWindow()
