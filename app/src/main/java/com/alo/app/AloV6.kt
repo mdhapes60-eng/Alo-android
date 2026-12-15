@@ -402,9 +402,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val result = try {
                 val answer = ask("তুমি আলো। বাংলায় সংক্ষিপ্তভাবে শুধু বলো: AI সংযোগ পরীক্ষা সফল।",
                     listOf(Msg("user", "সংযোগ পরীক্ষা", System.currentTimeMillis())))
-                "সফল। নির্বাচিত/Auto Provider থেকে উত্তর এসেছে:\\n" + answer.take(300)
+                "সফল। নির্বাচিত/Auto Provider থেকে উত্তর এসেছে:\n" + answer.take(300)
             } catch (e: Exception) {
-                "ব্যর্থ।\\n" + (e.message ?: "অজানা সংযোগ সমস্যা").take(500)
+                "ব্যর্থ।\n" + (e.message ?: "অজানা সংযোগ সমস্যা").take(500)
             }
             ui.post {
                 v7.recordTask("AI Provider সংযোগ পরীক্ষা", if (result.startsWith("সফল")) "done" else "failed", result)
@@ -833,7 +833,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
             (if (v7.skills().isNotEmpty()) "সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "। " else "") +
-            (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\\n$recent\\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
+            (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
@@ -980,7 +980,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakSys(t: String) {
-        val parts = Regex("[^।?!.\\n]+[।?!.\\n]*").findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
+        val parts = Regex("[^।?!.\n]+[।?!.\n]*").findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
         parts.forEachIndexed { i, x -> tts.speak(x, TextToSpeech.QUEUE_ADD, null, if (i == parts.lastIndex) "last" else "p$i") }
     }
 
@@ -1054,7 +1054,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val latch = CountDownLatch(1); val ok = AtomicBoolean(false)
         ui.post {
             if (gl) {
-                val prompt = "$msg\\nলাইভ কলে মুখে স্পষ্ট করে হ্যাঁ অথবা না বলো।"
+                val prompt = "$msg\nলাইভ কলে মুখে স্পষ্ট করে হ্যাঁ অথবা না বলো।"
                 pendingVoiceApproval = { approved -> ok.set(approved); latch.countDown() }
                 addMsg("model", prompt); bubble("model", prompt); speakSys(prompt)
             } else {
@@ -1113,7 +1113,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             val number = arg.substringBefore("::").trim()
                             val message = arg.substringAfter("::", "").trim()
                             if (number.isBlank() || message.isBlank()) log.add("SMS নম্বর বা বার্তা অসম্পূর্ণ")
-                            else if (confirmBlocking("$number নম্বরে এই SMS পাঠাব?\\n$message")) {
+                            else if (confirmBlocking("$number নম্বরে এই SMS পাঠাব?\n$message")) {
                                 @Suppress("DEPRECATION") val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
                                 sm.sendMultipartTextMessage(num(number), null, sm.divideMessage(message), null, null)
                                 log.add("SMS পাঠানো হয়েছে: $number")
@@ -1127,7 +1127,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "WA" -> {
                             val number = num(arg.substringBefore("::")).filter { it.isDigit() }
                             val message = arg.substringAfter("::", "")
-                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\\n$message"))
+                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\n$message"))
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=" + Uri.encode(message))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             else { agentOn = false; agentSay("WhatsApp কাজ বাতিল করা হয়েছে।") }
                         }
