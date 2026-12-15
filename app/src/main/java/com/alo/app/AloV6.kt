@@ -406,7 +406,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun v7View(): View {
         val routines = v7.routines().joinToString("\n") { "• " + it.optString("title") + if (it.optBoolean("daily")) " (প্রতিদিন)" else "" }
         val routineText = if (routines.isBlank()) "এখনো কোনো রুটিন নেই।" else routines
-        val history = v7.taskHistory().take(8).joinToString("\n") { "• " + it.optString("status") + ": " + it.optString("title") }
+        val history = v7.taskHistory().take(8).joinToString("\n") {
+            "• " + it.optString("status") + ": " + it.optString("title") +
+                if (it.optString("detail").isBlank()) "" else "\n  " + it.optString("detail").take(180)
+        }
         val provider = when (v7.provider()) { "groq" -> "Groq"; "gemini" -> "Gemini"; "openai" -> "OpenAI"; "claude" -> "Claude"; "xai" -> "Grok"; "openrouter" -> "OpenRouter"; else -> "Auto fallback" }
         return page(
             tv("🤖 ALO V7 Agent", 24f, TX, true),
