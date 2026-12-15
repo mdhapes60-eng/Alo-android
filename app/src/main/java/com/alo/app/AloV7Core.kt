@@ -207,6 +207,7 @@ class AloV7Core(private val context: Context) {
             .any { !app.getString(it, "").isNullOrBlank() }
         if (!hasAnyProvider) issues.add("কোনো সমর্থিত AI provider-এর API key সেট করা নেই")
         if (AloAccess.inst == null) issues.add("Accessibility ফোন কন্ট্রোল বন্ধ")
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(context)) issues.add("অন্য অ্যাপের উপর দেখানোর অনুমতি বন্ধ")
         val permissions = listOf(
             "android.permission.RECORD_AUDIO" to "মাইক্রোফোন",
             "android.permission.SEND_SMS" to "SMS পাঠানো",
