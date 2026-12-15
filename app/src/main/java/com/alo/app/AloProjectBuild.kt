@@ -159,7 +159,7 @@ object AloProjectBuild {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         if (!entry.isDirectory && entry.name.endsWith(".txt", true)) {
-                            val logText = zip.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            val logText = String(zip.readBytes(), Charsets.UTF_8)
                             out.append("\n--- ").append(entry.name).append(" ---\n").append(logText.takeLast(9000)).append("\n")
                         }
                         zip.closeEntry()
