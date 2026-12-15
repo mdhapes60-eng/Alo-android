@@ -383,10 +383,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestPermissions(missing.toTypedArray(), 781)
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 780)
-            return
-        }
         v7.recordTask("ALO সেটআপ পরীক্ষা", "done", "স্থানীয় সেটআপে দৃশ্যমান সমস্যা পাওয়া যায়নি")
         showV7Message("ALO Setup Repair", "প্রাথমিক সেটআপ ঠিক আছে। যদি কোনো নির্দিষ্ট কাজ ব্যর্থ হয়, কাজের ইতিহাস থেকে তার বিবরণ দেখো।")
     }
@@ -396,8 +392,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun shareV7Report() {
-        val report = v7.report() + "\\n\\nসাম্প্রতিক কাজ:\\n" +
-            v7.taskHistory().take(20).joinToString("\\n") {
+        val report = v7.report() + "\n\nসাম্প্রতিক কাজ:\n" +
+            v7.taskHistory().take(20).joinToString("\n") {
                 "• ${it.optString("status")}: ${it.optString("title")} — ${it.optString("detail")}"
             }
         val share = Intent(Intent.ACTION_SEND).setType("text/plain")
