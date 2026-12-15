@@ -15,8 +15,8 @@ class AloApkProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     private fun apkFile(): File {
-        val base = context?.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context?.filesDir
-            ?: throw IllegalStateException("App storage unavailable")
+        val base = context?.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: (context?.filesDir ?: throw IllegalStateException("App storage unavailable"))
         return File(base, "ALO-latest.apk")
     }
 
