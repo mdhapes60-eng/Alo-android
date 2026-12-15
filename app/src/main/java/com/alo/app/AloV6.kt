@@ -717,11 +717,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun confirmBlocking(msg: String): Boolean {
         val latch = CountDownLatch(1); val ok = AtomicBoolean(false)
         ui.post {
-            AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
-                .setPositiveButton("হ্যাঁ") { _, _ -> ok.set(true); latch.countDown() }
-                .setNegativeButton("না") { _, _ -> latch.countDown() }.show()
+            if (gl) {
+                val prompt = "$msg\\nলাইভ কলে মুখে স্পষ্ট করে হ্যাঁ অথবা না বলো।"
+                pendingVoiceApproval = { approved -> ok.set(approved); latch.countDown() }
+                addMsg("model", prompt); bubble("model", prompt); speakSys(prompt)
+            } else {
+                AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
+                    .setPositiveButton("হ্যাঁ") { _, _ -> ok.set(true); latch.countDown() }
+                    .setNegativeButton("না") { _, _ -> latch.countDown() }.show()
+            }
         }
         latch.await(60, TimeUnit.SECONDS)
+        ui.post { if (latch.count > 0L) pendingVoiceApproval = null }
         return ok.get()
     }
 
