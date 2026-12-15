@@ -126,6 +126,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(nav())
         setContentView(root)
         show("home")
+        val routineTask = intent.getStringExtra("alo_routine_task")
+        if (!routineTask.isNullOrBlank()) ui.postDelayed({ show("chat"); send("রুটিন অনুযায়ী কাজ করো: " + routineTask) }, 500)
     }
 
     override fun onInit(s: Int) {
