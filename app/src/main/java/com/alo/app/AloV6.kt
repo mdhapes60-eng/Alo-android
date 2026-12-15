@@ -109,6 +109,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var studioVideoUri: Uri? = null
     private var studioStatus: TextView? = null
     private var pendingProjectZip: File? = null
+    private var workStageView: TextView? = null
+    private var workProgressView: ProgressBar? = null
+    private var workProgressLabel: TextView? = null
+    private var workFeedView: LinearLayout? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -279,6 +283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         currentScreen = t
         if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
         content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
+        workStageView = null; workProgressView = null; workProgressLabel = null; workFeedView = null
         content.addView(when (t) {
             "chat" -> chatView()
             "history" -> historyView()
@@ -312,8 +317,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         p.edit().putString("work_title", currentWorkTitle).putString("work_stage", currentWorkStage)
             .putInt("work_progress", currentWorkProgress).putString("work_feed", workEvents.joinToString("\n")).apply()
         if (currentScreen == "work") {
-            content.removeAllViews()
-            content.addView(workStudioView())
+            workStageView?.text = currentWorkStage
+            workProgressView?.progress = currentWorkProgress
+            workProgressLabel?.text = "$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি"
+            workFeedView?.let { feed ->
+                val item = tv("◈  $stamp  •  $currentWorkStage — $cleanDetail", 12f, MUT).apply {
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = bg(CARD, 12)
+                }
+                feed.addView(item, 0)
+                while (feed.childCount > 24) feed.removeViewAt(feed.childCount - 1)
+            }
         }
     }
 
