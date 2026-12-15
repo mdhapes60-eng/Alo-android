@@ -150,9 +150,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         if (::p.isInitialized && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             val pending = p.getString("pending_install_apk", null)
+            val pendingProject = p.getString("pending_project_install_apk", null)
             if (!pending.isNullOrBlank()) {
                 p.edit().remove("pending_install_apk").apply()
                 ui.postDelayed({ installDownloadedApk(File(pending)) }, 350)
+            }
+            if (!pendingProject.isNullOrBlank()) {
+                p.edit().remove("pending_project_install_apk").apply()
+                ui.postDelayed({ installDownloadedProjectApk(File(pendingProject)) }, 450)
             }
         }
     }
@@ -187,6 +192,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(intent)
         } catch (e: Exception) {
             toast("APK Installer খোলা যায়নি: " + (e.message ?: "").take(100))
+        }
+    }
+
+    private fun promptInstallProjectApk(path: String) {
+        val apk = File(path)
+        if (!apk.exists() || apk.length() < 100_000L) {
+            toast("Project APK পাওয়া যাচ্ছে না")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("তোমার তৈরি APK প্রস্তুত")
+            .setMessage("Generated APK ফোনে এসেছে। Android Installer খুলে ইনস্টল করতে পারো।")
+            .setPositiveButton("ইনস্টল করো") { _, _ -> installDownloadedProjectApk(apk) }
+            .setNegativeButton("পরে", null).show()
+    }
+
+    private fun installDownloadedProjectApk(apk: File) {
+        if (!apk.exists()) { toast("Project APK ফাইল পাওয়া যায়নি"); return }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            p.edit().putString("pending_project_install_apk", apk.absolutePath).apply()
+            toast("একবার আলোকে APK ইনস্টলের অনুমতি দাও")
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        try {
+            val uri = Uri.parse("content://$packageName.fileprovider/project-apk")
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            toast("Project APK Installer খোলা যায়নি: " + (e.message ?: "").take(100))
+        }
+    }
+
+    private fun buildProjectApk() {
+        val project = AloProjectEngine.latest(this)
+        if (project == null) { toast("আগে একটি Android project তৈরি করো"); return }
+        if (project.kind != "android" && project.kind != "game") {
+            toast("Web project-এর APK build এখনো সমর্থিত নয়; ZIP export করো")
+            return
+        }
+        recordWork("Project APK Build", "GitHub Token দিয়ে আলাদা branch-এ source পাঠিয়ে Android Gradle Build শুরু হচ্ছে।", 80)
+        AloProjectBuild.start(this, project, { stage -> ui.post { recordWork("Project Build", stage, 84) } }) { result ->
+            ui.post {
+                if (result.startsWith("PROJECT_APK_PATH=")) {
+                    val apkPath = result.substringAfter("PROJECT_APK_PATH=").substringBefore("\n")
+                    recordWork("Project APK প্রস্তুত", "Generated APK ডাউনলোড ও ফাইল যাচাই সফল হয়েছে। Android Installer-এর অনুমতি প্রয়োজন হতে পারে।", 96)
+                    promptInstallProjectApk(apkPath)
+                } else {
+                    recordWork("Project Build সমস্যা", result, 82)
+                    toast(result.take(180))
+                }
+            }
         }
     }
 
@@ -291,6 +347,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 actions.addView(btn("📄 ফাইল") { showProjectFiles() }, LinearLayout.LayoutParams(0, -2, 1f))
                 actions.addView(btn("▶ Preview") { previewProject() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
                 actions.addView(btn("ZIP") { exportProjectZip() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+                if (project.kind == "android" || project.kind == "game") {
+                    addView(btn("⚙ APK Build") { buildProjectApk() }, lp(8))
+                }
                 addView(actions, lp(8))
             }, lp(8))
         }
