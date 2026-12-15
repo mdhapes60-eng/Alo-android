@@ -226,7 +226,7 @@ class AloRoutineReceiver : BroadcastReceiver() {
         val daily = intent.getBooleanExtra("daily", false)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("alo_routines", "আলোর রুটিন", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("alo_routine_task", instruction),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val n = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, "alo_routines") else Notification.Builder(context)
         n.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(instruction)
@@ -265,7 +265,7 @@ class AloTaskService : android.app.Service() {
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel("alo_tasks", "আলোর ব্যাকগ্রাউন্ড কাজ", NotificationManager.IMPORTANCE_LOW)
         )
-        val open = PendingIntent.getActivity(this, 780, Intent(this, MainActivity::class.java).putExtra("alo_routine_task", instruction),
+        val open = PendingIntent.getActivity(this, 780, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "alo_tasks") else Notification.Builder(this)
         val notification = builder.setSmallIcon(android.R.drawable.ic_menu_manage)
