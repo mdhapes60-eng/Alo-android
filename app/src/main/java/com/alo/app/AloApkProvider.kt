@@ -43,7 +43,7 @@ class AloApkProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r" || uri.lastPathSegment !in setOf("apk", "project-apk")) throw SecurityException("Read-only APK URI")
-        val file = apkFile()
+        val file = apkFile(uri)
         if (!file.exists()) throw java.io.FileNotFoundException(file.absolutePath)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
