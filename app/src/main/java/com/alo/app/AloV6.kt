@@ -1553,43 +1553,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun executeProjectRequest(request: String, preferredKind: String = "software") {
         val title = request.trim().take(90).ifBlank { "নতুন প্রজেক্ট" }
-        openWorkStudio(title, "প্রজেক্ট বিশ্লেষণ", "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।")
-        val jobId = v7.addJob(title, "project_execution")
+        val existing = AloProjectEngine.latest(this)
+        val editWords = Regex("(আপডেট|পরিবর্তন|সংশোধন|ফিক্স|ঠিক কর|নতুন ফিচার|যোগ কর|বদলে দাও|modify|update|edit|fix|add feature)", RegexOption.IGNORE_CASE)
+        val isUpdate = existing != null && editWords.containsMatchIn(request)
+        val workTitle = if (isUpdate) existing!!.title + " • আপডেট" else title
+        openWorkStudio(workTitle, if (isUpdate) "বিদ্যমান প্রজেক্ট বিশ্লেষণ" else "প্রজেক্ট বিশ্লেষণ", if (isUpdate) "সর্বশেষ প্রজেক্টের source পড়ে নির্দিষ্ট পরিবর্তন করা হবে।" else "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।")
+        val jobId = v7.addJob(workTitle, if (isUpdate) "project_update" else "project_execution")
         thread(name = "alo-project-agent") {
             try {
-                ui.post { recordWork("প্রয়োজন বিশ্লেষণ", "প্রজেক্টের ধরন, ফাইল কাঠামো ও acceptance criteria নির্ধারণ হচ্ছে।", 12) }
+                ui.post { recordWork("প্রয়োজন বিশ্লেষণ", if (isUpdate) "বর্তমান source ফাইলগুলো পড়ে update plan হচ্ছে।" else "প্রজেক্টের ধরন, ফাইল কাঠামো ও acceptance criteria নির্ধারণ হচ্ছে।", 12) }
+                val currentFiles = if (isUpdate) existing!!.files.joinToString("\n\n") { file -> "===== " + file.relativeTo(existing.root).invariantSeparatorsPath + " =====\n" + AloProjectEngine.readFile(existing, file) } else ""
                 val prompt = """
-তুমি ALO-এর সফটওয়্যার নির্মাণ এজেন্ট। নিচের অনুরোধের জন্য বাস্তব, সম্পূর্ণ ও চালানোর উপযোগী source files তৈরি করো।
+তুমি ALO-এর সফটওয়্যার নির্মাণ এজেন্ট। ${if (isUpdate) "এটি বিদ্যমান প্রজেক্টের UPDATE। বর্তমান source-এ পরিবর্তনগুলো একীভূত করো; আগের কার্যকর feature নষ্ট করবে না। প্রয়োজনীয় সব ফাইলের সম্পূর্ণ final content ফেরত দাও।" else "বাস্তব, সম্পূর্ণ ও চালানোর উপযোগী source files তৈরি করো।"}
 অনুরোধ: $request
-প্রজেক্টের ধরন: $preferredKind
-শুধু একটি বৈধ JSON object ফেরত দেবে, Markdown fence বা ব্যাখ্যা নয়:
-{"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}],"checks":["manual test step"]}
-নিয়ম:
-- files-এ ১ থেকে ১২টি প্রয়োজনীয় ফাইল দাও; প্রতিটি ফাইলের সম্পূর্ণ content দাও, placeholder বা TODO নয়।
-- website হলে index.html, style.css, app.js ব্যবহার করো; mobile-first responsive UI, semantic HTML, accessible controls, local assets ছাড়া কাজ করবে।
-- game হলে browser-এ playable HTML5 Canvas game বানাও; index.html, style.css, game.js; touch controls ও keyboard controls রাখো।
-- android হলে settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt এবং README.md দাও; settings.gradle.kts-এ google(), mavenCentral(), gradlePluginPortal() এবং include(":app") রাখো; root build.gradle.kts-এ Android plugin 8.5.2 ও Kotlin plugin 1.9.24 apply false রাখো; app/build.gradle.kts-এ namespace, applicationId, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17 নির্ধারণ করো; Manifest-এ exported launcher Activity দাও; সব source compilable হতে হবে।
-- game হলে একই standalone Android Gradle project তৈরি করো; index.html, style.css, game.js-কে app/src/main/assets/www/ এ রাখো এবং MainActivity.kt-তে WebView দিয়ে file:///android_asset/www/index.html লোড করো; WebView JavaScript চালু করো, remote internet dependency দিও না, touch ও keyboard controls থাকতে হবে; HTML/JS-সহ সব ফাইল Gradle project-এর ভেতরে রাখো।
-- software অন্য ধরনের হলে README ও প্রয়োজনীয় source/config files দাও।
-- নিরাপদ, অফলাইন-প্রথম এবং কোনো API key/secret hardcode করবে না।
-- JSON string-এর ভেতরে newline, quote ও backslash সঠিকভাবে escape করবে।
-- ফাইল path relative হবে; ../, absolute path বা binary content নয়।
+প্রজেক্টের ধরন: ${if (isUpdate) existing!!.kind else preferredKind}
+বর্তমান source:
+$currentFiles
+শুধু বৈধ JSON object ফেরত দেবে: {"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}]}
+- ১–২০টি সম্পূর্ণ source file; placeholder বা TODO নয়।
+- Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17।
+- Game: HTML5 Canvas game, touch ও keyboard controls; Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
+- নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক।
 """.trimIndent()
-                ui.post { recordWork("কোড তৈরি", "নির্বাচিত AI provider দিয়ে source files তৈরি হচ্ছে।", 24) }
-                val raw = ask(prompt, emptyList(), 3600)
+                ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider দিয়ে সম্পূর্ণ source files তৈরি হচ্ছে।", 24) }
+                val raw = ask(prompt, emptyList(), 6500)
                 ui.post { recordWork("Source যাচাই", "AI response-এর JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55) }
-                val project = AloProjectEngine.create(this, title, preferredKind, raw)
+                val project = if (isUpdate) AloProjectEngine.update(this, existing!!, raw) else AloProjectEngine.create(this, title, preferredKind, raw)
                 val zip = AloProjectEngine.packageZip(project)
-                v7.updateJob(jobId, "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
-                v7.recordTask("প্রজেক্ট source তৈরি: $title", "source_created", project.root.absolutePath)
-                ui.post {
-                    show("work")
-                    recordWork("ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72)
-                    recordWork("Preview ও export", "Studio-র প্রজেক্ট অংশ থেকে ফাইল দেখো, ওয়েব Preview চালাও বা ZIP export করো।", 78)
-                }
+                v7.updateJob(jobId, if (isUpdate) "source_updated" else "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
+                v7.recordTask("প্রজেক্ট কাজ: " + project.title, "source_ready", project.root.absolutePath)
+                ui.post { show("work"); recordWork(if (isUpdate) "প্রজেক্ট আপডেট সম্পন্ন" else "ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72); recordWork("Preview ও export", "Studio থেকে ফাইল দেখো, Preview চালাও, ZIP export বা APK Build করো।", 78) }
             } catch (e: Exception) {
                 v7.updateJob(jobId, "failed", e.message ?: "project generation failed")
-                v7.recordTask("প্রজেক্ট source তৈরি: $title", "failed", e.message ?: "")
+                v7.recordTask("প্রজেক্ট কাজ: " + workTitle, "failed", e.message ?: "")
                 ui.post { recordWork("কাজে সমস্যা", (e.message ?: "Source generation ব্যর্থ").take(300), 18) }
             }
         }

@@ -61,6 +61,40 @@ object AloProjectEngine {
         }
     }
 
+
+    fun update(context: Context, project: Project, response: String): Project {
+        val start = response.indexOf('{')
+        val end = response.lastIndexOf('}')
+        if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ update JSON পাওয়া যায়নি")
+        val json = JSONObject(response.substring(start, end + 1))
+        val filesJson = json.optJSONArray("files") ?: throw IllegalArgumentException("update JSON-এ files নেই")
+        if (filesJson.length() !in 1..20) throw IllegalArgumentException("update-এ ১–২০টি ফাইল থাকতে হবে")
+        var total = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.sumOf { it.length() }
+        val touched = mutableSetOf<String>()
+        for (i in 0 until filesJson.length()) {
+            val item = filesJson.optJSONObject(i) ?: continue
+            val relative = item.optString("path").replace('\\\\', '/').trim()
+            val content = item.optString("content")
+            if (relative.isBlank() || relative.startsWith("/") || relative.split('/').any { it == ".." || it.isBlank() } ||
+                !relative.matches(Regex("[A-Za-z0-9_./-]{1,180}"))) throw IllegalArgumentException("Update-এ অবৈধ ফাইল path")
+            if (content.isBlank()) throw IllegalArgumentException("খালি ফাইল update করা যাবে না: " + relative)
+            if (!touched.add(relative)) throw IllegalArgumentException("একই ফাইল একাধিকবার এসেছে: " + relative)
+            val target = File(project.root, relative).canonicalFile
+            if (!target.path.startsWith(project.root.canonicalPath + File.separator)) throw SecurityException("প্রজেক্টের বাইরে লেখা যাবে না")
+            total += content.toByteArray(Charsets.UTF_8).size - if (target.exists()) target.length() else 0L
+            if (total > 1_500_000L) throw IllegalArgumentException("আপডেটের পর source ১.৫ MB ছাড়াবে")
+            target.parentFile?.mkdirs()
+            target.writeText(content, Charsets.UTF_8)
+        }
+        val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+        if (allFiles.isEmpty()) throw IllegalStateException("Update-এর পর কোনো source নেই")
+        val metaFile = File(project.root, "alo-project.json")
+        val meta = JSONObject(metaFile.readText()).put("updated_at", System.currentTimeMillis())
+            .put("file_count", allFiles.size).put("status", "source_updated")
+        metaFile.writeText(meta.toString(2), Charsets.UTF_8)
+        return project.copy(files = allFiles)
+    }
+
     fun latest(context: Context): Project? {
         val parent = File(context.filesDir, "alo_projects")
         val dir = parent.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name.toLongOrNull() ?: 0L } ?: return null

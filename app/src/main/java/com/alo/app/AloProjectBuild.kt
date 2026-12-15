@@ -33,7 +33,7 @@ object AloProjectBuild {
                 }
                 val token = AloSecrets.get(context, "github_token")
                 if (token.isBlank()) throw IllegalStateException("GitHub Token সেটিংসে যোগ করা নেই")
-                val branch = "alo-project-" + project.id
+                val branch = "alo-project-" + project.id + "-" + System.currentTimeMillis().toString().takeLast(8)
                 val base = request("GET", "$API/git/ref/heads/" + encode(BASE_BRANCH), token)
                     .getJSONObject("object").getString("sha")
                 val baseTree = request("GET", "$API/git/commits/$base", token)
