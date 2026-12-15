@@ -510,13 +510,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun liveSys(): String {
         val name = p.getString("name", "") ?: ""
         val mem = memList()
+        val recent = chat.takeLast(16).joinToString("\n") { (if (it.r == "user") "ব্যবহারকারী: " else "আলো: ") + it.t.take(500) }
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
+            (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\\n$recent\\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
-            "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। " +
+            "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
             "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
     }
 
@@ -526,13 +528,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gl = false; liveBtn?.text = "📞 লাইভ"; return
         }
         p.edit().putString("liveSys", liveSys()).apply()
-        LiveService.onAction = { t -> ui.post { voiceOk = true; try { runTags(t) } catch (e: Exception) {}; voiceOk = false } }
+        LiveService.onAction = { t -> ui.post { try { runTags(t) } catch (e: Exception) { toast("কাজটি করা যায়নি") } } }
         LiveService.onText = { r, t -> ui.post { val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t) } }
         LiveService.onState = { st -> ui.post { toast(st); if (st.startsWith("❌") || st.startsWith("⚪")) { gl = false; liveBtn?.text = "📞 লাইভ" } } }
         stopSpeak(); sr?.cancel()
         val i = Intent(this, LiveService::class.java).setAction("start")
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         gl = true; liveBtn?.text = "🔴 লাইভ"
+    }
+
+    private fun uploadYouTubeVideo() {
+        val uri = studioVideoUri
+        if (uri != null) { shareVideoToYouTube(uri); return }
+        toast("YouTube-এ দেওয়ার ভিডিওটি বেছে নাও")
+        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE), 731)
+    }
+
+    private fun shareVideoToYouTube(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            send.setPackage("com.google.android.youtube")
+            startActivity(send)
+            toast("YouTube খুলেছে—শিরোনাম, বিবরণ ও Publish নিজে যাচাই করে সম্পন্ন করো")
+        } catch (e: Exception) {
+            send.setPackage(null)
+            try { startActivity(Intent.createChooser(send, "ভিডিও YouTube-এ শেয়ার করো")) }
+            catch (x: Exception) { toast("YouTube শেয়ার অপশন পাওয়া যায়নি") }
+        }
     }
 
     private fun shareScreen() {
@@ -554,6 +576,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
                 else "ভিডিও নির্বাচন বাতিল হয়েছে।"
             }
+            731 -> if (resultCode == Activity.RESULT_OK && data?.data != null) shareVideoToYouTube(data.data!!)
         }
     }
 
@@ -678,7 +701,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var agentOn = false
 
     private fun confirmBlocking(msg: String): Boolean {
-        if (p.getBoolean("noask", false)) return true
         val latch = CountDownLatch(1); val ok = AtomicBoolean(false)
         ui.post {
             AlertDialog.Builder(this).setMessage(msg).setCancelable(false)
@@ -719,7 +741,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
                             agentSay("▶ $desc")
-                            val risky = Regex("send|pay|buy|delete|confirm|transfer|order|পাঠান|কিনুন|মুছ|পেমেন্ট|ট্রান্সফার", RegexOption.IGNORE_CASE).containsMatchIn(arg)
+                            val risky = Regex("send|call|pay|buy|delete|remove|clear|confirm|transfer|order|trash|পাঠান|পাঠাও|কল|মুছ|ডিলিট|সরাও|পেমেন্ট|ট্রান্সফার|নিশ্চিত", RegexOption.IGNORE_CASE).containsMatchIn(arg)
                             if (risky && !confirmBlocking("আলো \"$arg\" বাটনে চাপ দিতে চায়। দেব?")) { agentOn = false; agentSay("ঠিক আছে, থামলাম।") }
                             else if (!AloAccess.click(arg, false)) log.add("\"$arg\" বাটন পাওয়া যায়নি")
                         }
@@ -739,7 +761,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun confirm(msg: String, ok: () -> Unit) = AlertDialog.Builder(this).setMessage(msg).setPositiveButton("হ্যাঁ") { _, _ -> ok() }.setNegativeButton("না", null).show()
-    private fun guard(msg: String, ok: () -> Unit) { if (voiceOk || p.getBoolean("noask", false)) ok() else confirm(msg, ok) }
+    private fun guard(msg: String, ok: () -> Unit) {
+        val sensitive = Regex("কল|মেসেজ|পাঠান|পাঠাব|মুছ|ডিলিট|delete|send|call|remove|trash|নিশ্চিত|confirm|pay|payment|transfer|কিনুন|কেনা", RegexOption.IGNORE_CASE).containsMatchIn(msg)
+        if (!sensitive && p.getBoolean("noask", false)) ok() else confirm(msg, ok)
+    }
     private fun acc(f: () -> Unit) { if (AloAccess.inst == null) toast("সেটিংসে গিয়ে ফোন কন্ট্রোল চালু করো") else f() }
 
     private fun num(a: String): String {
@@ -763,6 +788,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (k) {
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
+                    "ytupload" -> uploadYouTubeVideo()
                     "wa" -> {
                         val d = num(a).filter { it.isDigit() }; val n = if (d.startsWith("01")) "88$d" else d
                         guard("$n নম্বরে হোয়াটসঅ্যাপ মেসেজ পাঠাব?\n\n$b") {
