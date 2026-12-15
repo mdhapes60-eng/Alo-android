@@ -616,7 +616,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /* ---------- dialogs ---------- */
     private fun textDialog(title: String, key: String, secret: Boolean) {
-        val e = EditText(this); e.hint = if (secret) "এখানে পেস্ট করো" else ""; if (!secret) e.setText(p.getString(key, ""))
+        val e = EditText(this)
+        e.hint = if (secret) "এখানে API Key পেস্ট করো" else ""
+        if (secret) e.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        else e.setText(p.getString(key, ""))
         AlertDialog.Builder(this).setTitle(title).setView(e)
             .setPositiveButton("সেভ") { _, _ -> p.edit().putString(key, e.text.toString().trim()).apply(); show("settings") }
             .setNegativeButton("বাতিল", null).show()
