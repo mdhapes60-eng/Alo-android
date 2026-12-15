@@ -83,6 +83,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private lateinit var p: SharedPreferences
     private lateinit var v7: AloV7Core
+    private lateinit var universalAgent: AloUniversalAgent
     private var pendingV7FileText = ""
     private var lastV7FileUri: Uri? = null
     private lateinit var content: FrameLayout
@@ -117,6 +118,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
         v7 = AloV7Core(this)
+        universalAgent = AloUniversalAgent(this)
         tts = TextToSpeech(this, this)
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"), 1)
         loadChat()
@@ -916,7 +918,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "যাচাইকৃত মালিক বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] অ্যাকশন দাও; অন্য প্রজেক্টের APK-কে ALO APK Build বলে চালাবে না। " +
-            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, 2D/3D/মাল্টিপ্লেয়ার গেম, Creator Studio, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। বাস্তবে না করা কাজ সম্পন্ন বলবে না; অনুপস্থিত টুল বা অনুমতির সীমা জানাবে। " +
+            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, 2D/3D/মাল্টিপ্লেয়ার গেম, Creator Studio, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। বাস্তবে না করা কাজ সম্পন্ন বলবে না; অনুপস্থিত টুল বা অনুমতির সীমা জানাবে। কাজ শুরু করার আগে [[agent:অনুরোধ|বিস্তারিত কাজ]] দিয়ে কাজের ধরন ও ধাপ তৈরি করতে পারো; গেম প্রজেক্ট শুরুতে [[game:প্রজেক্টের নাম|সম্পূর্ণ ধারণা]] ব্যবহার করো, অগ্রগতি জানতে [[game_status]] এবং পরের ধাপ নিশ্চিত হলে [[game_next:|পরীক্ষা-নোট]] ব্যবহার করো। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
@@ -1293,7 +1295,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "routine" -> addRoutineDialog()
                     "skill" -> addSkillDialog()
                     "repair" -> repairV7Setup()
-                    "task" -> startAgent(if (b.isBlank()) a else "$a $b")
+                    "task" -> {
+                        val request = if (b.isBlank()) a else "$a $b"
+                        val route = universalAgent.route(request)
+                        val jobId = v7.addJob(request, "domain=" + route.domain)
+                        v7.updateJob(jobId, "planned", "ধরন: " + route.domain + "; ধাপ: " + route.stages.joinToString(" → "))
+                        startAgent(request)
+                    }
+                    "agent" -> {
+                        val request = if (b.isBlank()) a else "$a $b"
+                        val route = universalAgent.route(request)
+                        showV7Message("All-Agent পরিকল্পনা", "কাজের ধরন: " + route.domain + "\nঅনুমতি লাগবে: " + (if (route.needsConfirmation) "হ্যাঁ" else "প্রয়োজন অনুযায়ী") + "\nধাপসমূহ:\n" + route.stages.mapIndexed { i, stage -> (i + 1).toString() + ". " + stage }.joinToString("\n"))
+                    }
+                    "game" -> {
+                        val title = if (a.isBlank()) "নতুন গেম প্রজেক্ট" else a
+                        universalAgent.startGameProject(title, b.ifBlank { title })
+                        showV7Message("গেম তৈরির Workflow", universalAgent.gameProjectSummary() + "\n\nএটি ধাপে ধাপে তৈরি হবে; প্রতিটি ধাপে Android build ও পরীক্ষা লাগবে।")
+                    }
+                    "game_status" -> showV7Message("গেম প্রজেক্ট", universalAgent.gameProjectSummary())
+                    "game_next" -> {
+                        val project = universalAgent.advanceGameProject(b)
+                        showV7Message("গেম Workflow আপডেট", if (project == null) "আগে [[game:প্রজেক্টের নাম|গেমের ধারণা]] দিয়ে শুরু করো।" else universalAgent.gameProjectSummary())
+                    }
+                    "diag" -> showV7Message("ফোন পরীক্ষা", v7.diagnostics() + "\n\n" + v7.deviceStatus())
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                     "home" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
                     "recents" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_RECENTS) }
