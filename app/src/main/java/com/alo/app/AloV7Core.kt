@@ -250,3 +250,29 @@ class AloBootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) AloV7Core(context).rescheduleRoutines()
     }
 }
+
+
+class AloTaskService : android.app.Service() {
+    override fun onBind(intent: Intent?): android.os.IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") {
+            stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel("alo_tasks", "আলোর ব্যাকগ্রাউন্ড কাজ", NotificationManager.IMPORTANCE_LOW)
+        )
+        val open = PendingIntent.getActivity(this, 780, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "alo_tasks") else Notification.Builder(this)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setContentTitle("আলো কাজ করছে")
+            .setContentText("তোমার অনুমোদিত বহু-ধাপের কাজ চলমান।")
+            .setContentIntent(open).setOngoing(true).build()
+        startForeground(8, notification)
+        return START_STICKY
+    }
+}
