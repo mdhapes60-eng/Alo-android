@@ -94,6 +94,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var input: EditText? = null
     private var micBtn: TextView? = null
     private var liveBtn: TextView? = null
+    private var studioVideoUri: Uri? = null
+    private var studioStatus: TextView? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -148,7 +150,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun show(t: String) {
         content.removeAllViews(); chatBox = null; input = null
-        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); else -> homeView() })
+        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); "studio" -> studioView(); else -> homeView() })
     }
 
     private fun page(vararg v: View): ScrollView {
@@ -175,7 +177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(tv("🧠 স্মৃতি", 16f, TX, true))
             addView(tv("আলো তোমার ${memList().size}টি কথা মনে রেখেছে। চ্যাটে বলো, \"মনে রাখো আমার প্রিয় রং নীল\"।", 13f, MUT))
         }
-        return page(hello, sub, talk, tv("দ্রুত কাজ", 15f, MUT, true),
+        return page(hello, sub, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, গেম ও সোশ্যাল পোস্ট", CARD) { show("studio") }, tv("দ্রুত কাজ", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(qaRow) }, tv("আলোর মুড", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(moodRow) }, mem)
     }
@@ -249,6 +251,112 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("স্মৃতি", "${memList().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
             row("সব চ্যাট মুছুন", "হিস্ট্রি ও কথোপকথন") { chat.clear(); ctx = 0; saveChat(); toast("মুছে গেছে") },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
+    }
+
+
+    /* ---------- creator studio ---------- */
+    private fun studioView(): View {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(12)) }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(tv("🛠️ আলো Creator Studio", 22f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(btn("←", CARD) { show("home") })
+        root.addView(header, lp(4))
+        root.addView(tv("অ্যাপ • ওয়েবসাইট • গেম • ভিডিও পোস্ট", 12f, MUT), lp(2))
+        val mode = Spinner(this)
+        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "Game প্রজেক্ট", "Social Media Caption")
+        mode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        root.addView(tv("কী তৈরি করতে চাও?", 14f, TX, true), lp(12))
+        root.addView(mode, lp(2))
+        val prompt = EditText(this).apply {
+            hint = "তোমার আইডিয়া বিস্তারিত লিখো…"; setHintTextColor(MUT); setTextColor(TX); textSize = 14f
+            minLines = 3; gravity = Gravity.TOP; background = bg(CARD, 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        root.addView(prompt, lp(8))
+        val result = EditText(this).apply {
+            hint = "AI তৈরি করা পরিকল্পনা / কোড এখানে আসবে…"; setHintTextColor(MUT); setTextColor(TX); textSize = 12f
+            minLines = 7; gravity = Gravity.TOP; background = bg(CARD, 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        root.addView(result, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(8), 0, dp(8)) })
+        val status = tv("তোমার আইডিয়া লিখে AI দিয়ে তৈরি শুরু করো।", 12f, MUT)
+        studioStatus = status
+        root.addView(status, lp(2))
+        val generate = btn("✨ AI দিয়ে তৈরি করো") {
+            val idea = prompt.text.toString().trim()
+            if (idea.isBlank()) { toast("আগে তোমার আইডিয়া লিখো"); return@btn }
+            val selected = modes[mode.selectedItemPosition]
+            val instruction = when (mode.selectedItemPosition) {
+                0 -> "তুমি একজন Android/Kotlin engineer। আইডিয়া অনুযায়ী Android app-এর feature list, screen flow, project structure, Kotlin/Gradle/Manifest code ও build steps দাও। বাস্তবে ফাইল বা APK তৈরি হয়েছে বলে দাবি করবে না।"
+                1 -> "তুমি একজন web developer। responsive website-এর complete HTML, CSS, JavaScript code, file structure ও free hosting steps দাও।"
+                2 -> "তুমি একজন game developer। game design, gameplay loop, scenes, assets list, project structure ও starter code দাও।"
+                else -> "তুমি একজন social media strategist। platform অনুযায়ী title, caption, topic ও প্রাসঙ্গিক hashtag তৈরি করো। মিথ্যা দাবি বা অপ্রাসঙ্গিক hashtag দেবে না।"
+            }
+            val userPrompt = "প্রজেক্টের ধরন: $selected\nব্যবহারকারীর আইডিয়া: $idea\nবাংলায় পরিষ্কারভাবে উত্তর দাও। প্রয়োজনীয় কোড code block-এ দাও।"
+            status.text = "⏳ সংযুক্ত Groq / Gemini AI দিয়ে তৈরি হচ্ছে…"
+            generate.isEnabled = false
+            thread {
+                val answer = try { ask(instruction, listOf(Msg("user", userPrompt, System.currentTimeMillis()))) }
+                    catch (e: Exception) { "ত্রুটি: " + (e.message ?: "AI উত্তর পাওয়া যায়নি") }
+                ui.post {
+                    result.setText(answer)
+                    status.text = if (answer.startsWith("ত্রুটি:")) "❌ তৈরি করা যায়নি" else "✅ খসড়া তৈরি হয়েছে। কপি বা Export করতে পারো।"
+                    generate.isEnabled = true
+                }
+            }
+        }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        root.addView(generate, lp(8))
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        actions.addView(btn("📋 কপি", CARD) {
+            val clip = ClipData.newPlainText("Alo Creator Studio", result.text.toString())
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+            toast("কোড / লেখা কপি হয়েছে")
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(5), 0) })
+        actions.addView(btn("📤 Export / Share", CARD) {
+            val text = result.text.toString()
+            if (text.isBlank()) toast("আগে কিছু তৈরি করো") else
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "প্রজেক্ট Export করো"))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), 0, 0, 0) })
+        root.addView(actions, lp(8))
+        root.addView(tv("ভিডিও পোস্ট", 16f, TX, true), lp(14))
+        val platform = Spinner(this)
+        platform.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("Facebook", "TikTok", "YouTube"))
+        root.addView(platform, lp(4))
+        root.addView(btn("🎞️ ফোন থেকে ভিডিও নির্বাচন করো", CARD) {
+            try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 730) }
+            catch (e: Exception) { toast("ভিডিও বাছাই করা যাচ্ছে না") }
+        }, lp(4))
+        root.addView(btn("🚀 নির্বাচিত প্ল্যাটফর্মে Share করো") {
+            val uri = studioVideoUri
+            if (uri == null) { toast("আগে ভিডিও নির্বাচন করো"); return@btn }
+            val caption = result.text.toString().take(3500)
+            val pkg = when (platform.selectedItemPosition) {
+                0 -> "com.facebook.katana"
+                1 -> "com.zhiliaoapp.musically"
+                else -> "com.google.android.youtube"
+            }
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "video/*"; putExtra(Intent.EXTRA_STREAM, uri)
+                if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+                clipData = ClipData.newUri(contentResolver, "Alo video", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                val targeted = Intent(share).setPackage(pkg)
+                if (targeted.resolveActivity(packageManager) != null) startActivity(targeted)
+                else startActivity(Intent.createChooser(share, "ভিডিও Share করো"))
+                status.text = "Share স্ক্রিন খোলা হয়েছে। ভিডিও ও লেখা যাচাই করে নিজে Publish চাপো।"
+            } catch (e: Exception) { toast("Share করা যায়নি") }
+        }, lp(4))
+        root.addView(tv("নোট: এই সংস্করণে AI খসড়া, কোড Export এবং ভিডিও Share করা যায়। APK build/install ও সরাসরি social publishing-এর জন্য পরের ধাপে GitHub build connection এবং platform OAuth/API অনুমোদন যুক্ত করতে হবে।", 10f, MUT), lp(8))
+        return root
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 730 && resultCode == Activity.RESULT_OK) {
+            studioVideoUri = data?.data
+            studioStatus?.text = if (studioVideoUri != null) "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।" else "ভিডিও নির্বাচন বাতিল হয়েছে।"
+        }
     }
 
     /* ---------- dialogs ---------- */
