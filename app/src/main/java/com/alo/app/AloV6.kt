@@ -240,6 +240,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun settingsView(): View {
         fun row(t: String, s: String, f: () -> Unit): View = card().apply { addView(tv(t, 16f, TX, true)); addView(tv(s, 12f, MUT)); setOnClickListener { f() } }
+        val providers = listOf(
+            Triple("openai", p.getString("openai", "") ?: "", "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
+            Triple("xai", p.getString("xai", "") ?: "", "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
+            Triple("openrouter", p.getString("openrouter", "") ?: "", "https://openrouter.ai/api/v1/chat/completions" to "openrouter/auto")
+        )
+        for ((id, key, endpoint) in providers) {
+            if (key.isBlank() || !(provider == "auto" || provider == id)) continue
+            try {
+                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h)
+                if (answer.isNotBlank()) return answer
+            } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
+        }
+        val claudeKey = p.getString("claude", "") ?: ""
+        if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
+            try { return claudeReply(claudeKey, sysText, h) }
+            catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
+        }
         val gk = p.getString("key", "") ?: ""
         val qk = p.getString("groq", "") ?: ""
         return page(tv("⚙️ সেটিংস", 24f, TX, true),
@@ -674,12 +691,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return j
     }
 
+    private fun compatibleReply(url: String, key: String, model: String, sysText: String, history: List<Msg>): String {
+        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
+        history.forEach { messages.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
+        val result = post(url, JSONObject().put("model", model).put("messages", messages).put("max_tokens", 500), key)
+        return result.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+    }
+
+    private fun claudeReply(key: String, sysText: String, history: List<Msg>): String {
+        val messages = JSONArray()
+        history.forEach { messages.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
+        val connection = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"; connection.connectTimeout = 6000; connection.readTimeout = 15000
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("x-api-key", key)
+        connection.setRequestProperty("anthropic-version", "2023-06-01")
+        connection.doOutput = true
+        val body = JSONObject().put("model", "claude-3-5-haiku-latest").put("max_tokens", 500)
+            .put("system", sysText).put("messages", messages)
+        connection.outputStream.use { it.write(body.toString().toByteArray()) }
+        val response = (if (connection.responseCode < 400) connection.inputStream else connection.errorStream).bufferedReader().readText()
+        val json = JSONObject(response)
+        if (json.has("error")) throw Exception(json.getJSONObject("error").optString("message"))
+        val content = json.optJSONArray("content") ?: JSONArray()
+        val output = StringBuilder()
+        for (i in 0 until content.length()) output.append(content.optJSONObject(i)?.optString("text") ?: "")
+        if (output.isBlank()) throw Exception("Claude থেকে খালি উত্তর এসেছে")
+        return output.toString()
+    }
+
     private fun ask(sysText: String = sys(), hist: List<Msg>? = null): String {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
         val provider = p.getString("v7_provider", "auto") ?: "auto"
-        if (gq.isNotBlank() && provider != "gemini") {
+        if (gq.isNotBlank() && (provider == "auto" || provider == "groq")) {
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
@@ -688,7 +734,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
         val gk = p.getString("key", "") ?: ""
-        if (gk.isNotBlank() && provider != "groq") {
+        if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
             val contents = JSONArray()
             h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
             val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
@@ -702,7 +748,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } catch (e: Exception) { errs.append("$m: ${e.message}; ") }
             }
         }
-        if (gq.isBlank() && gk.isBlank()) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে Groq বা Gemini key দাও।")
+        if (listOf(gq, gk, p.getString("openai", "") ?: "", p.getString("claude", "") ?: "", p.getString("xai", "") ?: "", p.getString("openrouter", "") ?: "").all { it.isBlank() }) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে সমর্থিত AI provider-এর key দাও।")
         throw Exception(errs.toString())
     }
 
