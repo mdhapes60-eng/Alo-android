@@ -382,7 +382,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /* ---------- ALO V7 agent control center ---------- */
     private fun repairV7Setup() {
-        if (p.getString("groq", "").isNullOrBlank() && p.getString("key", "").isNullOrBlank()) {
+        if (listOf("groq", "key", "openai", "claude", "xai", "openrouter").all { p.getString(it, "").isNullOrBlank() }) {
             toast("প্রথমে Groq বা Gemini API key সেট করো")
             show("settings")
             return
@@ -408,7 +408,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val routines = v7.routines().joinToString("\n") { "• " + it.optString("title") + if (it.optBoolean("daily")) " (প্রতিদিন)" else "" }
         val routineText = if (routines.isBlank()) "এখনো কোনো রুটিন নেই।" else routines
         val history = v7.taskHistory().take(8).joinToString("\n") { "• " + it.optString("status") + ": " + it.optString("title") }
-        val provider = when (v7.provider()) { "groq" -> "Groq"; "gemini" -> "Gemini"; else -> "Auto fallback" }
+        val provider = when (v7.provider()) { "groq" -> "Groq"; "gemini" -> "Gemini"; "openai" -> "OpenAI"; "claude" -> "Claude"; "xai" -> "Grok"; "openrouter" -> "OpenRouter"; else -> "Auto fallback" }
         return page(
             tv("🤖 ALO V7 Agent", 24f, TX, true),
             tv("ফোন, স্মৃতি, রুটিন, কাজের ইতিহাস ও AI টুল এক জায়গা থেকে পরিচালনা করো।", 13f, MUT),
@@ -787,6 +787,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
+            (if (v7.skills().isNotEmpty()) "সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "। " else "") +
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\\n$recent\\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
