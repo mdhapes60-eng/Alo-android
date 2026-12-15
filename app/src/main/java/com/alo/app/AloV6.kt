@@ -244,7 +244,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val qk = p.getString("groq", "") ?: ""
         return page(tv("⚙️ সেটিংস", 24f, TX, true),
             row("তোমার নাম", p.getString("name", "") ?: "দাও") { textDialog("তোমার নাম", "name", false) },
-            row("আলোর মালিকানা যাচাই", if (p.getBoolean("owner_verified", false)) "✅ যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") else "এখনো মালিকানা যাচাই হয়নি — কোড দিয়ে যাচাই করো") { ownerDialog() },
+            row("আলোর মালিকানা যাচাই", if (AloSecrets.get(this, "owner_verified") == "true") "✅ যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") else "এখনো মালিকানা যাচাই হয়নি — কোড দিয়ে যাচাই করো") { ownerDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
             row("OpenAI Key", if ((p.getString("openai", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenAI API Key", "openai", true) },
@@ -635,7 +635,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun ownerDialog() {
-        if (p.getBoolean("owner_verified", false)) {
+        if (AloSecrets.get(this, "owner_verified") == "true") {
             showV7Message("আলোর মালিকানা", "মালিকানা ইতিমধ্যে যাচাই করা আছে।\\nযাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "\\nসাধারণ প্রোফাইলের নাম বদলালে মালিকানা বদলাবে না।")
             return
         }
@@ -649,7 +649,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setView(code)
             .setPositiveButton("যাচাই ও সেভ") { _, _ ->
                 if (AloOwnerAuth.verify(code.text.toString())) {
-                    p.edit().putBoolean("owner_verified", true).putString("owner_name", "নাঈম ভাই").apply()
+                    p.edit().putString("owner_name", "নাঈম ভাই").apply()
+                    AloSecrets.put(this, "owner_verified", "true")
                     v7.recordTask("ALO মালিকানা যাচাই", "done", "এই ডিভাইসে মালিকানা যাচাই সম্পন্ন")
                     addMsg("model", "মালিকানা যাচাই সম্পন্ন হয়েছে। এখন থেকে এই ডিভাইসে যাচাইকৃত মালিক হিসেবে নাঈম ভাইকে চিনব। 💜")
                     if (chatBox != null) bubble("model", "মালিকানা যাচাই সম্পন্ন হয়েছে। এখন থেকে এই ডিভাইসে যাচাইকৃত মালিক হিসেবে নাঈম ভাইকে চিনব। 💜")
@@ -662,7 +663,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startGitHubBuild() {
-        if (!p.getBoolean("owner_verified", false)) {
+        if (AloSecrets.get(this, "owner_verified") != "true") {
             toast("APK Build চালাতে আগে মালিকানা যাচাই করো")
             ownerDialog()
             return
@@ -773,14 +774,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "তুমি \"আলো\", একজন আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]}\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
-            (if (p.getBoolean("owner_verified", false)) "এই ডিভাইসে যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। সাধারণ প্রোফাইলের নাম মালিকানা বদলায় না।\n" else "এই ডিভাইসে এখনো কোনো মালিক যাচাই হয়নি। কাউকে শুধু প্রোফাইলের নাম দেখে মালিক বলবে না। কেউ মালিকানা দাবি করলে [[owner]] দিয়ে কোড যাচাইয়ের পপআপ খোলো।\n") +
+            (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। সাধারণ প্রোফাইলের নাম মালিকানা বদলায় না।\n" else "এই ডিভাইসে এখনো কোনো মালিক যাচাই হয়নি। কাউকে শুধু প্রোফাইলের নাম দেখে মালিক বলবে না। কেউ মালিকানা দাবি করলে [[owner]] দিয়ে কোড যাচাইয়ের পপআপ খোলো।\n") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
             "তুমি একটি Universal All-Agent। ব্যবহারকারীর অনুরোধকে ফোন নিয়ন্ত্রণ, যোগাযোগ, ফাইল/ডকুমেন্ট, সময়সূচি, তথ্য অনুসন্ধান, গবেষণা, লেখা/ডিজাইন, প্রোগ্রামিং, Android অ্যাপ, ওয়েবসাইট, গেম, 2D/3D/মাল্টিপ্লেয়ার প্রজেক্ট, Creator Studio, GitHub/Build অথবা বহু-ধাপের অটোমেশন হিসেবে চিনে উপযুক্ত বিদ্যমান টুল ব্যবহার করবে। কাজের ধরন অনুযায়ী নিজেই টুল বেছে নেবে; ব্যবহারকারীকে আলাদা সেকশনে যেতে বলবে না। বড় প্রজেক্টকে ছোট যাচাইযোগ্য ধাপে ভাগ করে আগের অগ্রগতি ও কাজের ইতিহাস ধরে রাখবে। বাস্তবে কোনো ফাইল, কোড, Build বা Publish সম্পন্ন না হলে সম্পন্ন হয়েছে বলবে না; প্রয়োজনীয় টুল/অনুমতি/সার্ভার না থাকলে স্পষ্ট বলবে।\\n" +
             "অতিরিক্ত কাজের ট্যাগ: [[owner]] (মালিকানা কোড যাচাই), [[build]] (যাচাইকৃত মালিকের অনুরোধে এই ALO V8 development branch-এর APK Build), [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সুন্দর করে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\n" +
-            "মালিকানা: " + (if (p.getBoolean("owner_verified", false)) "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "।" else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] ট্যাগ দাও।") + "\\n" +
+            "মালিকানা: " + (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "।" else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] ট্যাগ দাও।") + "\\n" +
             "ব্যবহারকারী বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] ট্যাগ দাও; অন্য প্রজেক্টের APK-কে ভুল করে ALO APK Build বলবে না। " +
             "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
             "কিছু মনে রাখতে বললে বা নিজের সম্পর্কে স্থায়ী তথ্য দিলে [[mem:তথ্য]] ট্যাগ দাও। ট্যাগ ছাড়া অন্য কিছু বানিয়ে বলবে না।"
@@ -910,7 +911,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
-            (if (p.getBoolean("owner_verified", false)) "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। " else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] অ্যাকশন দাও। ") +
+            (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। " else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] অ্যাকশন দাও। ") +
             (if (v7.skills().isNotEmpty()) "সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "। " else "") +
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
