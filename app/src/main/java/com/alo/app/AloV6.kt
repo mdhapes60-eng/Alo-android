@@ -108,6 +108,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var liveBtn: TextView? = null
     private var studioVideoUri: Uri? = null
     private var studioStatus: TextView? = null
+    private var pendingProjectZip: File? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -281,6 +282,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(tv("$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি", 12f, MUT), lp(4))
         }
         root.addView(state, lp(8))
+        val project = AloProjectEngine.latest(this)
+        if (project != null) {
+            root.addView(card().apply {
+                addView(tv("SOURCE PROJECT • ${project.title}", 13f, 0xFFBDA8FF.toInt(), true))
+                addView(tv("${project.files.size}টি ফাইল • ফোনে সংরক্ষিত", 12f, MUT), lp(4))
+                val actions = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                actions.addView(btn("📄 ফাইল") { showProjectFiles() }, LinearLayout.LayoutParams(0, -2, 1f))
+                actions.addView(btn("▶ Preview") { previewProject() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+                actions.addView(btn("ZIP") { exportProjectZip() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+                addView(actions, lp(8))
+            }, lp(8))
+        }
         root.addView(tv("লাইভ কাজের ধারাবিবরণী", 15f, TX, true), lp(12))
         val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (workEvents.isEmpty()) feed.addView(tv("কাজের আপডেট আসার অপেক্ষায়…", 13f, MUT))
@@ -1182,6 +1195,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 pendingV7FileText = ""
             }
+            742 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                try {
+                    val source = pendingProjectZip ?: throw IllegalStateException("ZIP পাওয়া যায়নি")
+                    contentResolver.openOutputStream(data.data!!)?.use { out -> source.inputStream().use { it.copyTo(out) } }
+                    v7.recordTask("Project ZIP export", "done", data.data!!.toString())
+                    toast("প্রজেক্ট ZIP export হয়েছে")
+                } catch (e: Exception) { toast("ZIP export করা যায়নি: ${e.message}") }
+                pendingProjectZip = null
+            }
         }
     }
 
@@ -1448,6 +1470,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return a
     }
 
+
+    private fun executeProjectRequest(request: String, preferredKind: String = "software") {
+        val title = request.trim().take(90).ifBlank { "নতুন প্রজেক্ট" }
+        openWorkStudio(title, "প্রজেক্ট বিশ্লেষণ", "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।")
+        val jobId = v7.addJob(title, "project_execution")
+        thread(name = "alo-project-agent") {
+            try {
+                ui.post { recordWork("প্রয়োজন বিশ্লেষণ", "প্রজেক্টের ধরন, ফাইল কাঠামো ও acceptance criteria নির্ধারণ হচ্ছে।", 12) }
+                val prompt = """
+তুমি ALO-এর সফটওয়্যার নির্মাণ এজেন্ট। নিচের অনুরোধের জন্য বাস্তব, সম্পূর্ণ ও চালানোর উপযোগী source files তৈরি করো।
+অনুরোধ: $request
+প্রজেক্টের ধরন: $preferredKind
+শুধু একটি বৈধ JSON object ফেরত দেবে, Markdown fence বা ব্যাখ্যা নয়:
+{"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}],"checks":["manual test step"]}
+নিয়ম:
+- files-এ ১ থেকে ৮টি প্রয়োজনীয় ফাইল দাও; প্রতিটি ফাইলের সম্পূর্ণ content দাও, placeholder বা TODO নয়।
+- website হলে index.html, style.css, app.js ব্যবহার করো; mobile-first responsive UI, semantic HTML, accessible controls, local assets ছাড়া কাজ করবে।
+- game হলে browser-এ playable HTML5 Canvas game বানাও; index.html, style.css, game.js; touch controls ও keyboard controls রাখো।
+- android হলে app/src/main/AndroidManifest.xml, app/src/main/java/com/example/generated/MainActivity.kt, app/build.gradle.kts এবং README.md দাও; standalone source project হিসেবে লিখবে।
+- software অন্য ধরনের হলে README ও প্রয়োজনীয় source/config files দাও।
+- নিরাপদ, অফলাইন-প্রথম এবং কোনো API key/secret hardcode করবে না।
+- JSON string-এর ভেতরে newline, quote ও backslash সঠিকভাবে escape করবে।
+- ফাইল path relative হবে; ../, absolute path বা binary content নয়।
+""".trimIndent()
+                ui.post { recordWork("কোড তৈরি", "নির্বাচিত AI provider দিয়ে source files তৈরি হচ্ছে।", 24) }
+                val raw = ask(prompt, emptyList(), 3600)
+                ui.post { recordWork("Source যাচাই", "AI response-এর JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55) }
+                val project = AloProjectEngine.create(this, title, preferredKind, raw)
+                val zip = AloProjectEngine.packageZip(project)
+                v7.updateJob(jobId, "source_created", "ফাইল: \${project.files.size}; ZIP: \${zip.length()} bytes")
+                v7.recordTask("প্রজেক্ট source তৈরি: $title", "source_created", project.root.absolutePath)
+                ui.post {
+                    recordWork("ফাইল তৈরি সম্পন্ন", "\${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72)
+                    recordWork("Preview ও export", "Studio-র প্রজেক্ট অংশ থেকে ফাইল দেখো, ওয়েব Preview চালাও বা ZIP export করো। Android APK Build এখনও আলাদা project build runner চায়।", 78)
+                }
+            } catch (e: Exception) {
+                v7.updateJob(jobId, "failed", e.message ?: "project generation failed")
+                v7.recordTask("প্রজেক্ট source তৈরি: $title", "failed", e.message ?: "")
+                ui.post { recordWork("কাজে সমস্যা", (e.message ?: "Source generation ব্যর্থ").take(300), 18) }
+            }
+        }
+    }
+
+    private fun showProjectFiles() {
+        val project = AloProjectEngine.latest(this)
+        if (project == null) { toast("এখনো কোনো source project তৈরি হয়নি"); return }
+        val names = project.files.map { it.relativeTo(project.root).invariantSeparatorsPath }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("প্রজেক্ট ফাইল • \${project.title}")
+            .setItems(names) { _, which ->
+                val file = project.files.getOrNull(which) ?: return@setItems
+                val body = try { AloProjectEngine.readFile(project, file) } catch (e: Exception) { e.message ?: "ফাইল পড়া যায়নি" }
+                val view = ScrollView(this).apply { addView(tv(body, 12f, TX).apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }) }
+                AlertDialog.Builder(this).setTitle(file.name).setView(view).setPositiveButton("বন্ধ", null).show()
+            }.setNegativeButton("বন্ধ", null).show()
+    }
+
+    private fun previewProject() {
+        val project = AloProjectEngine.latest(this)
+        if (project == null) { toast("আগে একটি প্রজেক্ট তৈরি করো"); return }
+        val html = AloProjectEngine.previewHtml(project)
+        if (html == null) { toast("এই প্রজেক্টে index.html নেই; ফাইলগুলো দেখো"); return }
+        val web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            loadDataWithBaseURL("https://alo.local/", html, "text/html", "UTF-8", null)
+        }
+        AlertDialog.Builder(this).setTitle("ওয়েব Preview • \${project.title}")
+            .setView(web).setPositiveButton("বন্ধ") { _, _ -> web.destroy() }.show()
+    }
+
+    private fun exportProjectZip() {
+        val project = AloProjectEngine.latest(this)
+        if (project == null) { toast("আগে একটি প্রজেক্ট তৈরি করো"); return }
+        try {
+            pendingProjectZip = AloProjectEngine.packageZip(project)
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "\${project.title}.zip")
+            startActivityForResult(intent, 742)
+        } catch (e: Exception) { toast("ZIP export ব্যর্থ: \${e.message}") }
+    }
+
     private fun runTags(out: String) {
         val u = mapOf("youtube" to ("com.google.android.youtube" to "https://m.youtube.com"), "tiktok" to ("com.zhiliaoapp.musically" to "https://www.tiktok.com"),
             "facebook" to ("com.facebook.katana" to "https://www.facebook.com"), "whatsapp" to ("com.whatsapp" to "https://wa.me/"),
@@ -1487,30 +1591,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "task" -> {
                         val request = if (b.isBlank()) a else "$a $b"
                         val route = universalAgent.route(request)
-                        openWorkStudio(request, "কাজের পরিকল্পনা", "ধরন: " + route.domain + " • ধাপ: " + (route.stages.firstOrNull() ?: "কাজ বোঝা"))
-                        recordWork("কাজের পরিকল্পনা", route.stages.joinToString(" → "), 8)
-                        val jobId = v7.addJob(request, "domain=" + route.domain)
-                        v7.updateJob(jobId, "planned", "ধরন: " + route.domain + "; ধাপ: " + route.stages.joinToString(" → "))
-                        if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") startAgent(request)
-                        else recordWork("কাজের ধরন শনাক্ত", "এটি সফটওয়্যার/গেম/জ্ঞানভিত্তিক কাজ। এই APK-তে সংশ্লিষ্ট পূর্ণ execution engine এখনও সংযুক্ত নয়; তাই পরিকল্পনা ও সীমাবদ্ধতা দেখানো হচ্ছে।", 10)
+                        if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") {
+                            openWorkStudio(request, "ফোনের কাজ", route.stages.joinToString(" → "))
+                            startAgent(request)
+                        } else {
+                            executeProjectRequest(request, if (route.domain == "game") "game" else "software")
+                        }
                     }
                     "agent" -> {
                         val request = if (b.isBlank()) a else "$a $b"
                         val route = universalAgent.route(request)
-                        openWorkStudio(request, "All-Agent পরিকল্পনা", "কাজের ধরন: " + route.domain + " • অনুমতি: " + (if (route.needsConfirmation) "প্রয়োজন" else "প্রয়োজন অনুযায়ী"))
-                        recordWork("পরিকল্পনা প্রস্তুত", route.stages.mapIndexed { i, stage -> (i + 1).toString() + ". " + stage }.joinToString("  •  "), 10)
                         if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") {
+                            openWorkStudio(request, "All-Agent ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
                         } else {
-                            recordWork("পরবর্তী সংযোগ প্রয়োজন", "এই কাজের জন্য নির্দিষ্ট কোডিং/বিল্ড ইঞ্জিন সংযুক্ত না থাকলে আলো বাস্তব কোড বা APK তৈরি হয়েছে বলে দাবি করবে না।", 10)
+                            executeProjectRequest(request, if (route.domain == "game") "game" else "software")
                         }
                     }
                     "game" -> {
                         val title = if (a.isBlank()) "নতুন গেম প্রজেক্ট" else a
                         universalAgent.startGameProject(title, b.ifBlank { title })
-                        openWorkStudio(title, "গেম প্রজেক্ট পরিকল্পনা", universalAgent.gameProjectSummary())
-                        recordWork("গেমের ধাপ নির্ধারিত", AloUniversalAgent.GAME_STAGES.joinToString(" → "), 8)
-                        recordWork("বাস্তব গেম কোড/অ্যাসেট", "এই আপডেটে লাইভ Workspace ও প্রজেক্ট ট্র্যাকিং যুক্ত হচ্ছে; playable game তৈরির জন্য আলাদা game-engine build pipeline এখনও প্রয়োজন।", 8)
+                        executeProjectRequest("$title: ${b.ifBlank { title }}", "game")
                     }
                     "game_status" -> recordWork("গেম প্রজেক্টের অবস্থা", universalAgent.gameProjectSummary())
                     "game_next" -> {
