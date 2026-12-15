@@ -973,14 +973,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return j
     }
 
-    private fun compatibleReply(url: String, key: String, model: String, sysText: String, history: List<Msg>): String {
+    private fun compatibleReply(url: String, key: String, model: String, sysText: String, history: List<Msg>, maxTokens: Int = 500): String {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
         history.forEach { messages.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-        val result = post(url, JSONObject().put("model", model).put("messages", messages).put("max_tokens", 500), key)
+        val result = post(url, JSONObject().put("model", model).put("messages", messages).put("max_tokens", maxTokens), key)
         return result.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
     }
 
-    private fun claudeReply(key: String, sysText: String, history: List<Msg>): String {
+    private fun claudeReply(key: String, sysText: String, history: List<Msg>, maxTokens: Int = 500): String {
         val messages = JSONArray()
         history.forEach { messages.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
         val connection = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
@@ -989,7 +989,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         connection.setRequestProperty("x-api-key", key)
         connection.setRequestProperty("anthropic-version", "2023-06-01")
         connection.doOutput = true
-        val body = JSONObject().put("model", "claude-3-5-haiku-latest").put("max_tokens", 500)
+        val body = JSONObject().put("model", "claude-3-5-haiku-latest").put("max_tokens", maxTokens)
             .put("system", sysText).put("messages", messages)
         connection.outputStream.use { it.write(body.toString().toByteArray()) }
         val response = (if (connection.responseCode < 400) connection.inputStream else connection.errorStream).bufferedReader().readText()
@@ -1002,7 +1002,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return output.toString()
     }
 
-    private fun ask(sysText: String = sys(), hist: List<Msg>? = null): String {
+    private fun ask(sysText: String = sys(), hist: List<Msg>? = null, maxOutputTokens: Int = 500): String {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
@@ -1011,7 +1011,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", p.getString("groqModel", GROQ) ?: GROQ).put("messages", m).put("max_tokens", 300), gq)
+                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", p.getString("groqModel", GROQ) ?: GROQ).put("messages", m).put("max_tokens", maxOutputTokens), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
@@ -1020,7 +1020,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val contents = JSONArray()
             h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
             val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
-                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 500))
+                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", maxOutputTokens))
             for (m in GEMINI) {
                 try {
                     val j = post("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$gk", body, null)
@@ -1038,13 +1038,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         for ((id, key, endpoint) in providers) {
             if (key.isBlank() || !(provider == "auto" || provider == id)) continue
             try {
-                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h)
+                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h, maxOutputTokens)
                 if (answer.isNotBlank()) return answer
             } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
         }
         val claudeKey = p.getString("claude", "") ?: ""
         if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
-            try { return claudeReply(claudeKey, sysText, h) }
+            try { return claudeReply(claudeKey, sysText, h, maxOutputTokens) }
             catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
         }
         if (listOf(gq, gk, p.getString("openai", "") ?: "", p.getString("claude", "") ?: "", p.getString("xai", "") ?: "", p.getString("openrouter", "") ?: "").all { it.isBlank() }) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে সমর্থিত AI provider-এর key দাও।")
@@ -1499,10 +1499,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ui.post { recordWork("Source যাচাই", "AI response-এর JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55) }
                 val project = AloProjectEngine.create(this, title, preferredKind, raw)
                 val zip = AloProjectEngine.packageZip(project)
-                v7.updateJob(jobId, "source_created", "ফাইল: \${project.files.size}; ZIP: \${zip.length()} bytes")
+                v7.updateJob(jobId, "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
                 v7.recordTask("প্রজেক্ট source তৈরি: $title", "source_created", project.root.absolutePath)
                 ui.post {
-                    recordWork("ফাইল তৈরি সম্পন্ন", "\${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72)
+                    recordWork("ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72)
                     recordWork("Preview ও export", "Studio-র প্রজেক্ট অংশ থেকে ফাইল দেখো, ওয়েব Preview চালাও বা ZIP export করো। Android APK Build এখনও আলাদা project build runner চায়।", 78)
                 }
             } catch (e: Exception) {
@@ -1517,7 +1517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val project = AloProjectEngine.latest(this)
         if (project == null) { toast("এখনো কোনো source project তৈরি হয়নি"); return }
         val names = project.files.map { it.relativeTo(project.root).invariantSeparatorsPath }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("প্রজেক্ট ফাইল • \${project.title}")
+        AlertDialog.Builder(this).setTitle("প্রজেক্ট ফাইল • ${project.title}")
             .setItems(names) { _, which ->
                 val file = project.files.getOrNull(which) ?: return@setItems
                 val body = try { AloProjectEngine.readFile(project, file) } catch (e: Exception) { e.message ?: "ফাইল পড়া যায়নি" }
@@ -1537,7 +1537,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             settings.allowContentAccess = false
             loadDataWithBaseURL("https://alo.local/", html, "text/html", "UTF-8", null)
         }
-        AlertDialog.Builder(this).setTitle("ওয়েব Preview • \${project.title}")
+        AlertDialog.Builder(this).setTitle("ওয়েব Preview • ${project.title}")
             .setView(web).setPositiveButton("বন্ধ") { _, _ -> web.destroy() }.show()
     }
 
@@ -1547,9 +1547,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             pendingProjectZip = AloProjectEngine.packageZip(project)
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
-                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "\${project.title}.zip")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "${project.title}.zip")
             startActivityForResult(intent, 742)
-        } catch (e: Exception) { toast("ZIP export ব্যর্থ: \${e.message}") }
+        } catch (e: Exception) { toast("ZIP export ব্যর্থ: ${e.message}") }
     }
 
     private fun runTags(out: String) {
