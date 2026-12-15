@@ -94,7 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var currentWorkStage = "অপেক্ষা করছে"
     private var currentWorkProgress = 0
     private val workEvents = mutableListOf<String>()
-    private var visibleAvatar: AloAvatarView? = null
+    private var visibleAvatar: AloAvatar3DView? = null
     private val ui = Handler(Looper.getMainLooper())
     private val chat = mutableListOf<Msg>()
     private var ctx = 0
@@ -325,7 +325,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(tv("ALO AUTONOMOUS STUDIO", 13f, 0xFFBDA8FF.toInt(), true))
         root.addView(tv(currentWorkTitle, 23f, TX, true), lp(6))
-        val avatar = AloAvatarView(this, p.getString("avatar_gender", "female") ?: "female")
+        val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         visibleAvatar = avatar
         root.addView(avatar, LinearLayout.LayoutParams(-1, dp(218)))
         val state = card().apply {
