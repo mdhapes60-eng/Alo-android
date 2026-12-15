@@ -128,6 +128,23 @@ class AloV7Core(private val context: Context) {
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.coerceAtLeast(System.currentTimeMillis() + 1000), pi)
     }
 
+    fun rescheduleRoutines() {
+        val now = System.currentTimeMillis()
+        for (item in routines()) {
+            val id = item.optInt("id")
+            val title = item.optString("title")
+            val instruction = item.optString("instruction")
+            val daily = item.optBoolean("daily")
+            var at = item.optLong("at")
+            if (daily) {
+                while (at <= now) at += 24L * 60L * 60L * 1000L
+                scheduleRoutine(id, title, instruction, at, true)
+            } else if (at > now) {
+                scheduleRoutine(id, title, instruction, at, false)
+            }
+        }
+    }
+
     fun routines(): List<JSONObject> {
         val a = array("routines")
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
@@ -180,10 +197,15 @@ class AloV7Core(private val context: Context) {
 
     fun diagnostics(): String {
         val issues = mutableListOf<String>()
-        if (app.getString("groq", "").isNullOrBlank() && app.getString("key", "").isNullOrBlank()) issues.add("AI API key সেট করা নেই")
+        val hasGroq = !app.getString("groq", "").isNullOrBlank()
+        val hasGemini = !app.getString("key", "").isNullOrBlank()
+        if (!hasGroq && !hasGemini) issues.add("Groq বা Gemini API key সেট করা নেই")
         if (AloAccess.inst == null) issues.add("Accessibility ফোন কন্ট্রোল বন্ধ")
-        if (app.getString("groq", "").isNullOrBlank() && app.getString("key", "").isNullOrBlank()) issues.add("AI সংযোগ পরীক্ষা করা যায়নি")
-        return if (issues.isEmpty()) "স্থানীয় পরীক্ষা: প্রাথমিক সেটআপ ঠিক আছে। API-র বাস্তব স্বাস্থ্য আলাদা করে যাচাই করতে হবে।"
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) issues.add("নোটিফিকেশন অনুমতি বন্ধ")
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        if (level in 0..14) issues.add("ব্যাটারি কম; ব্যাকগ্রাউন্ড রুটিন দেরি হতে পারে")
+        return if (issues.isEmpty()) "স্থানীয় পরীক্ষা: API key, Accessibility ও নোটিফিকেশন সেটআপে দৃশ্যমান সমস্যা নেই। API-র বাস্তব সংযোগ আলাদা পরীক্ষা করতে হবে।"
         else issues.distinct().joinToString("\n") { "• $it" }
     }
 
@@ -191,6 +213,7 @@ class AloV7Core(private val context: Context) {
         val tasks = taskHistory()
         val done = tasks.count { it.optString("status") == "done" }
         val failed = tasks.count { it.optString("status") == "failed" }
+        val queued = array("jobs").let { a -> (0 until a.length()).count { a.optJSONObject(it)?.optString("status") in listOf("queued", "running", "paused") } }
         return "ALO V7 কাজের রিপোর্ট\nমোট রেকর্ড: ${tasks.size}\nসম্পন্ন: $done\nব্যর্থ: $failed\nসক্রিয় রুটিন: ${routines().size}\nসংরক্ষিত দক্ষতা: ${skills().size}\nসংরক্ষিত স্মৃতি: ${memories().size}\n\n${deviceStatus()}"
     }
 }
@@ -218,5 +241,12 @@ class AloRoutineReceiver : BroadcastReceiver() {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, PendingIntent.getBroadcast(context, id, repeat, flags))
         }
+    }
+}
+
+
+class AloBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) AloV7Core(context).rescheduleRoutines()
     }
 }
