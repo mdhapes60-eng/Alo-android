@@ -646,7 +646,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /* ---------- AI ---------- */
     private fun sys(): String {
         val name = p.getString("name", "") ?: ""
-        val mem = memList()
+        val mem = (memList() + v7.memories()).distinct().takeLast(40)
         return "তুমি \"আলো\", একজন আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]}\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
@@ -732,7 +732,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun liveSys(): String {
         val name = p.getString("name", "") ?: ""
-        val mem = memList()
+        val mem = (memList() + v7.memories()).distinct().takeLast(40)
         val recent = chat.takeLast(16).joinToString("\n") { (if (it.r == "user") "ব্যবহারকারী: " else "আলো: ") + it.t.take(500) }
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
