@@ -1,6 +1,8 @@
 package com.alo.app
 
 import android.Manifest
+import androidx.core.content.FileProvider
+import java.io.File
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.AlertDialog
@@ -142,6 +144,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         show("home")
         val routineTask = intent.getStringExtra("alo_routine_task")
         if (!routineTask.isNullOrBlank()) ui.postDelayed({ show("chat"); send("রুটিন অনুযায়ী কাজ করো: " + routineTask) }, 500)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::p.isInitialized && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            val pending = p.getString("pending_install_apk", null)
+            if (!pending.isNullOrBlank()) {
+                p.edit().remove("pending_install_apk").apply()
+                ui.postDelayed({ installDownloadedApk(File(pending)) }, 350)
+            }
+        }
+    }
+
+    private fun promptInstallApk(path: String) {
+        val apk = File(path)
+        if (!apk.exists() || apk.length() < 100_000L) {
+            toast("ডাউনলোড করা APK পাওয়া যাচ্ছে না")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("ALO APK প্রস্তুত")
+            .setMessage("APK ফোনে ডাউনলোড হয়েছে। এখন Android Installer খুলে ইনস্টল করতে পারো।")
+            .setPositiveButton("ইনস্টল করো") { _, _ -> installDownloadedApk(apk) }
+            .setNegativeButton("পরে", null)
+            .show()
+    }
+
+    private fun installDownloadedApk(apk: File) {
+        if (!apk.exists()) { toast("APK ফাইল পাওয়া যায়নি"); return }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            p.edit().putString("pending_install_apk", apk.absolutePath).apply()
+            toast("একবার আলোকে APK ইনস্টলের অনুমতি দাও")
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            toast("APK Installer খোলা যায়নি: " + (e.message ?: "").take(100))
+        }
     }
 
     override fun onInit(s: Int) {
@@ -789,12 +835,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speak(start)
         AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar") { result ->
             ui.post {
-                addMsg("model", result)
-                bubble("model", result)
-                speak(result)
+                val apkPath = Regex("APK_PATH=(.+)").find(result)?.groupValues?.get(1)?.trim()
+                val display = result.substringBefore("\\nAPK_PATH=").trim()
+                addMsg("model", display)
+                if (currentScreen != "work") bubble("model", display)
+                speak(display)
                 val ok = result.startsWith("✅")
-                recordWork(if (ok) "Build সম্পন্ন" else if (result.startsWith("❌")) "Build ব্যর্থ" else "Build চলছে", result, if (ok) 100 else 20)
-                v7.recordTask("GitHub APK Build", if (ok) "done" else if (result.startsWith("❌")) "failed" else "running", result)
+                recordWork(if (apkPath != null) "APK ডাউনলোড সম্পন্ন" else if (result.startsWith("❌")) "Build ব্যর্থ" else if (ok) "Build সম্পন্ন" else "Build চলছে", display, if (apkPath != null) 100 else if (ok) 90 else 20)
+                v7.recordTask("GitHub APK Build", if (ok) "done" else if (result.startsWith("❌")) "failed" else "running", display)
+                if (apkPath != null) promptInstallApk(apkPath)
             }
         }
     }
