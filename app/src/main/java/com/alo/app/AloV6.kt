@@ -375,6 +375,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             return
         }
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            toast("অন্য অ্যাপের উপর দেখানোর অনুমতি চালু করতে হবে")
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+            return
+        }
         val required = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.SEND_SMS,
             Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= 33) required.add(Manifest.permission.POST_NOTIFICATIONS)
