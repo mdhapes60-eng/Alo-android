@@ -243,7 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("অন্য অ্যাপের উপরে দেখানো", "অ্যাপ খুলতে ও কাজ করতে লাগে") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))) },
             row("মাঝপথে থামানো (Barge-in)", if (p.getBoolean("bargein", false)) "✅ চালু (ইয়ারফোন লাগবে)" else "বন্ধ (প্রতিধ্বনি কম)") { p.edit().putBoolean("bargein", !p.getBoolean("bargein", false)).apply(); show("settings") },
             row("অ্যাপের অনুমতি", "মাইক, কন্টাক্ট, SMS, কল। Accessibility না খুললে এখানে ⋮ থেকে Allow restricted settings দাও") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))) },
-            row("পাঠানো ও কলের আগে জিজ্ঞেস করো", if (p.getBoolean("noask", false)) "❌ বন্ধ (সরাসরি করবে)" else "✅ চালু (নিরাপদ)") { p.edit().putBoolean("noask", !p.getBoolean("noask", false)).apply(); show("settings") },
+            row("সাধারণ কাজের অনুমতি", if (p.getBoolean("noask", false)) "সাধারণ বাটন-ক্লিকে বারবার জিজ্ঞেস করবে না; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে" else "সাধারণ কাজেও জিজ্ঞেস করবে; কল/মেসেজ/মোছায় সবসময় অনুমতি লাগবে") { p.edit().putBoolean("noask", !p.getBoolean("noask", false)).apply(); show("settings") },
             row("স্বাভাবিক ভয়েস (Gemini)", "এখন: " + (p.getString("gv", "Kore") ?: "Kore") + ". মেয়েলি গলা বেছে নাও") { gvDialog() },
             row("ফোনের রোবট ভয়েস", if (p.getBoolean("sysvoice", false)) "✅ ব্যবহার হচ্ছে" else "বন্ধ। চালু করতে ট্যাপ, বাছাই করতে ধরে রাখো") { p.edit().putBoolean("sysvoice", !p.getBoolean("sysvoice", false)).apply(); show("settings") },
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
@@ -506,6 +506,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /* ---------- voice ---------- */
     private var gl = false
     private var voiceOk = false
+    private var pendingVoiceApproval: ((Boolean) -> Unit)? = null
 
     private fun liveSys(): String {
         val name = p.getString("name", "") ?: ""
@@ -519,7 +520,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
-            "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
+            "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। ফোন নিজে নিশ্চিতকরণ চাইলে ব্যবহারকারীর স্পষ্ট হ্যাঁ/না না শোনা পর্যন্ত অপেক্ষা করো। ভিডিও YouTube-এ পাঠাতে [[ytupload]] ব্যবহার করো; এটি শুধু YouTube শেয়ার স্ক্রিন খোলে, চূড়ান্ত Publish ব্যবহারকারী করবেন। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
     }
 
     private fun toggleGLive() {
@@ -529,7 +530,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         p.edit().putString("liveSys", liveSys()).apply()
         LiveService.onAction = { t -> ui.post { try { runTags(t) } catch (e: Exception) { toast("কাজটি করা যায়নি") } } }
-        LiveService.onText = { r, t -> ui.post { val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t) } }
+        LiveService.onText = { r, t -> ui.post {
+            if (r == "user" && pendingVoiceApproval != null) {
+                val answer = t.trim().lowercase()
+                val yes = Regex("^(হ্যাঁ|হ্যা|জি|জ্বি|ঠিক আছে|করো|অনুমতি দিলাম|yes|yeah|ok|okay)(\\b|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                val no = Regex("^(না|নাহ|করো না|বাতিল|থামো|no|nope|cancel)(\\b|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                if (yes || no) {
+                    addMsg("user", t); bubble("user", t)
+                    val action = pendingVoiceApproval; pendingVoiceApproval = null
+                    action?.invoke(yes)
+                    return@post
+                }
+            }
+            val role = if (r == "user") "user" else "model"; addMsg(role, t); bubble(role, t)
+        } }
         LiveService.onState = { st -> ui.post { toast(st); if (st.startsWith("❌") || st.startsWith("⚪")) { gl = false; liveBtn?.text = "📞 লাইভ" } } }
         stopSpeak(); sr?.cancel()
         val i = Intent(this, LiveService::class.java).setAction("start")
@@ -763,7 +777,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun confirm(msg: String, ok: () -> Unit) = AlertDialog.Builder(this).setMessage(msg).setPositiveButton("হ্যাঁ") { _, _ -> ok() }.setNegativeButton("না", null).show()
     private fun guard(msg: String, ok: () -> Unit) {
         val sensitive = Regex("কল|মেসেজ|পাঠান|পাঠাব|মুছ|ডিলিট|delete|send|call|remove|trash|নিশ্চিত|confirm|pay|payment|transfer|কিনুন|কেনা", RegexOption.IGNORE_CASE).containsMatchIn(msg)
-        if (!sensitive && p.getBoolean("noask", false)) ok() else confirm(msg, ok)
+        if (sensitive && gl) {
+            pendingVoiceApproval = { approved -> if (approved) ok() else toast("ঠিক আছে, কাজটি বাতিল করেছি") }
+            val prompt = "$msg\nমুখে বলো: হ্যাঁ অথবা না।"
+            addMsg("model", prompt); bubble("model", prompt); speakSys(prompt)
+        } else if (!sensitive && p.getBoolean("noask", false)) ok() else confirm(msg, ok)
     }
     private fun acc(f: () -> Unit) { if (AloAccess.inst == null) toast("সেটিংসে গিয়ে ফোন কন্ট্রোল চালু করো") else f() }
 
