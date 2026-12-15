@@ -1,8 +1,6 @@
 name: Build APK
 on:
   push:
-    paths-ignore:
-      - 'projects/**'
   workflow_dispatch:
     inputs:
       project_id:
@@ -26,29 +24,41 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
-      - name: Build ALO APK
-        if: ${{ inputs.project_id == '' }}
-        run: gradle assembleDebug --no-daemon
-      - name: Build generated Android project
-        if: ${{ inputs.project_id != '' }}
+      - name: Resolve generated project ID
+        id: project
+        if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
         env:
-          PROJECT_ID: ${{ inputs.project_id }}
+          INPUT_PROJECT_ID: ${{ inputs.project_id }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          PROJECT_ID="$INPUT_PROJECT_ID"
+          if [[ -z "$PROJECT_ID" ]]; then
+            PROJECT_ID="${COMMIT_MESSAGE#ALO_PROJECT_BUILD:}"
+          fi
           if [[ ! "$PROJECT_ID" =~ ^[0-9]{10,20}$ ]]; then
             echo "Invalid project id" >&2
             exit 1
           fi
+          echo "id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
+      - name: Build ALO APK
+        if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+        run: gradle assembleDebug --no-daemon
+      - name: Build generated Android project
+        if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
+        env:
+          PROJECT_ID: ${{ steps.project.outputs.id }}
+        run: |
           test -f "projects/$PROJECT_ID/settings.gradle.kts"
           gradle -p "projects/$PROJECT_ID" assembleDebug --no-daemon
       - name: Upload ALO APK
-        if: ${{ inputs.project_id == '' }}
+        if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Alo-APK
           path: app/build/outputs/apk/debug/*.apk
       - name: Upload generated project APK
-        if: ${{ inputs.project_id != '' }}
+        if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Alo-Project-${{ inputs.project_id }}
-          path: projects/${{ inputs.project_id }}/app/build/outputs/apk/debug/*.apk
+          name: Alo-Project-${{ steps.project.outputs.id }}
+          path: projects/${{ steps.project.outputs.id }}/app/build/outputs/apk/debug/*.apk
