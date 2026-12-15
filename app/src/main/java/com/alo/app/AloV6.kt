@@ -1,7 +1,6 @@
 package com.alo.app
 
 import android.Manifest
-import androidx.core.content.FileProvider
 import java.io.File
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
@@ -180,7 +179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+            val uri = Uri.parse("content://$packageName.fileprovider/apk")
             val intent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
