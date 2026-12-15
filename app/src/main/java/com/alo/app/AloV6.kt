@@ -533,8 +533,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         LiveService.onText = { r, t -> ui.post {
             if (r == "user" && pendingVoiceApproval != null) {
                 val answer = t.trim().lowercase()
-                val yes = Regex("^(হ্যাঁ|হ্যা|জি|জ্বি|ঠিক আছে|করো|অনুমতি দিলাম|yes|yeah|ok|okay)(\\b|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
-                val no = Regex("^(না|নাহ|করো না|বাতিল|থামো|no|nope|cancel)(\\b|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                val yes = Regex("^(হ্যাঁ|হ্যা|জি|জ্বি|ঠিক আছে|করো|অনুমতি দিলাম|yes|yeah|ok|okay)(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+                val no = Regex("^(না|নাহ|করো না|বাতিল|থামো|no|nope|cancel)(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
                 if (yes || no) {
                     addMsg("user", t); bubble("user", t)
                     val action = pendingVoiceApproval; pendingVoiceApproval = null
@@ -806,7 +806,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (k) {
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
-                    "ytupload" -> uploadYouTubeVideo()
+                    "ytupload" -> guard("নির্বাচিত ভিডিওটি YouTube-এ শেয়ার স্ক্রিনে পাঠাব?") { uploadYouTubeVideo() }
+                    "screen" -> shareScreen()
                     "wa" -> {
                         val d = num(a).filter { it.isDigit() }; val n = if (d.startsWith("01")) "88$d" else d
                         guard("$n নম্বরে হোয়াটসঅ্যাপ মেসেজ পাঠাব?\n\n$b") {
@@ -903,7 +904,7 @@ class LiveService : Service() {
 {"name":"list_apps","description":"ফোনে ইনস্টল করা অ্যাপের নামের তালিকা দেয়"},
 {"name":"open_app","description":"নাম বলে একটি অ্যাপ খোলে","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
 {"name":"screen_text","description":"ফোনের স্ক্রিনে এখন যে লেখা ও বাটন আছে তা পড়ে"},
-{"name":"phone_do","description":"ফোনে কাজ করে। tag এর উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]]","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
+{"name":"phone_do","description":"ফোনে কাজ করে। tag এর উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[ytupload]] [[screen]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]]","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
 ]}"""
     }
     private var ws: WebSocket? = null
