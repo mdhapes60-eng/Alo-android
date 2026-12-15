@@ -48,7 +48,7 @@ object AloProjectBuild {
                         JSONObject().put("message", "Add generated project file: $rel")
                             .put("content", content).put("branch", branch))
                     count++
-                    onProgress("Source আপলোড: $countটি ফাইল সম্পন্ন।")
+                    onProgress("Source আপলোড: ${count}টি ফাইল সম্পন্ন।")
                 }
                 val startedAt = System.currentTimeMillis()
                 request("POST", "$API/actions/workflows/$WORKFLOW/dispatches", token,
@@ -110,8 +110,7 @@ Build log: $runUrl")
                 }
                 if (archive.isBlank()) throw IllegalStateException("Generated APK artifact নেই")
                 val apk = downloadApk(context, archive, token)
-                callback("PROJECT_APK_PATH=" + apk.absolutePath + "
-Build: $runUrl")
+                callback("PROJECT_APK_PATH=" + apk.absolutePath + "\\nBuild: $runUrl")
             } catch (e: Exception) {
                 callback("Project APK Build-এ সমস্যা: " + (e.message ?: "অজানা ত্রুটি").take(260))
             }
