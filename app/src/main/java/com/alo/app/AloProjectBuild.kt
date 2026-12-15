@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Environment
 import android.util.Base64
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -35,26 +36,34 @@ object AloProjectBuild {
                 val branch = "alo-project-" + project.id
                 val base = request("GET", "$API/git/ref/heads/" + encode(BASE_BRANCH), token)
                     .getJSONObject("object").getString("sha")
+                val baseTree = request("GET", "$API/git/commits/$base", token)
+                    .getJSONObject("tree").getString("sha")
                 request("POST", "$API/git/refs", token,
                     JSONObject().put("ref", "refs/heads/$branch").put("sha", base))
-                onProgress("নতুন isolated GitHub branch তৈরি হয়েছে; source files আপলোড হচ্ছে।")
+                onProgress("নতুন isolated GitHub branch তৈরি হয়েছে; source এক commit-এ আপলোড হচ্ছে।")
+                val entries = JSONArray()
                 var count = 0
                 for (file in project.files) {
                     val rel = file.relativeTo(project.root).invariantSeparatorsPath
                     if (rel == "alo-project.json") continue
-                    val path = "projects/${project.id}/$rel"
                     val content = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                    request("PUT", "$API/contents/" + encodePath(path), token,
-                        JSONObject().put("message", "Add generated project file: $rel")
-                            .put("content", content).put("branch", branch))
+                    val blob = request("POST", "$API/git/blobs", token,
+                        JSONObject().put("content", content).put("encoding", "base64"))
+                    entries.put(JSONObject().put("path", "projects/" + project.id + "/" + rel)
+                        .put("mode", "100644").put("type", "blob").put("sha", blob.getString("sha")))
                     count++
-                    onProgress("Source আপলোড: ${count}টি ফাইল সম্পন্ন।")
+                    onProgress("Source ফাইল প্রস্তুত: " + count + "টি।")
                 }
+                val tree = request("POST", "$API/git/trees", token,
+                    JSONObject().put("base_tree", baseTree).put("tree", entries)).getString("sha")
+                val marker = "ALO_PROJECT_BUILD:" + project.id
+                val parents = JSONArray().put(base)
+                val commit = request("POST", "$API/git/commits", token,
+                    JSONObject().put("message", marker).put("tree", tree).put("parents", parents)).getString("sha")
                 val startedAt = System.currentTimeMillis()
-                request("POST", "$API/actions/workflows/$WORKFLOW/dispatches", token,
-                    JSONObject().put("ref", branch).put("inputs",
-                        JSONObject().put("project_id", project.id).put("project_branch", branch)))
-                onProgress("Android Gradle Build শুরু হয়েছে; GitHub runner-এর অবস্থা দেখা হচ্ছে।")
+                request("PATCH", "$API/git/refs/heads/$branch", token,
+                    JSONObject().put("sha", commit).put("force", false))
+                onProgress("Source একবারে commit হয়েছে; push event দিয়ে Android Gradle Build শুরু হচ্ছে।")
                 var runId = 0L
                 var runUrl = ""
                 var complete = false
@@ -66,8 +75,10 @@ object AloProjectBuild {
                     var selected: JSONObject? = null
                     for (i in 0 until list.length()) {
                         val item = list.optJSONObject(i) ?: continue
-                        if (item.optString("event") == "workflow_dispatch" &&
+                        if (item.optString("event") == "push" &&
                             item.optString("path").endsWith(WORKFLOW) &&
+                            item.optString("head_sha") == commit &&
+                            item.optJSONObject("head_commit")?.optString("message") == marker &&
                             startedAfter(item.optString("created_at"), startedAt)) {
                             selected = item
                             break
