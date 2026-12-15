@@ -434,14 +434,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val apps = packageManager.queryIntentActivities(launch, 0).sortedBy { it.loadLabel(packageManager).toString().lowercase() }
         if (apps.isEmpty()) { toast("কোনো অ্যাপ পাওয়া যায়নি"); return }
         val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("ফোনের অ্যাপ").setItems(labels) { _, i ->
+        val dialog = AlertDialog.Builder(this).setTitle("ফোনের অ্যাপ").setItems(labels) { _, i ->
             val info = apps[i].activityInfo
             try {
                 val target = packageManager.getLaunchIntentForPackage(info.packageName) ?: return@setItems
                 startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 v7.recordTask("অ্যাপ খোলা: " + labels[i], "done")
             } catch (e: Exception) { v7.recordTask("অ্যাপ খোলা: " + labels[i], "failed", e.message ?: "") }
-        }.setNegativeButton("বন্ধ", null).show()
+        }.setNegativeButton("বন্ধ", null).create()
+        dialog.setOnShowListener {
+            dialog.listView.setOnItemLongClickListener { _, _, position, _ ->
+                val pkg = apps[position].activityInfo.packageName
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+                true
+            }
+        }
+        dialog.show()
     }
 
     private fun openV7Files() {
@@ -452,8 +460,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun readV7File() {
         val uri = lastV7FileUri ?: run { toast("আগে ফাইল নির্বাচন করো"); return }
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(12000) }
-                ?: "ফাইলটি পড়া যায়নি।"
+            val text = contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(12000); val count = stream.read(buffer)
+                if (count > 0) String(buffer, 0, count, Charsets.UTF_8) else ""
+            } ?: "ফাইলটি পড়া যায়নি।"
             showV7Message("ফাইলের বিষয়বস্তু", text)
             v7.recordTask("ফাইল পড়া", "done", uri.toString())
         } catch (e: Exception) {
@@ -784,7 +794,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             740 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
                 val uri = data.data!!
                 lastV7FileUri = uri
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
+                try { val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) {}
                 v7.recordTask("ফাইল নির্বাচন", "done", uri.lastPathSegment ?: uri.toString())
                 showV7Message("ফাইল নির্বাচন", "নির্বাচিত ফাইলের URI:\n$uri")
             }
@@ -959,7 +969,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "এ পর্যন্ত যা করেছ: " + (if (log.isEmpty()) "কিছু না" else log.joinToString("; ")) + "\n" +
                         "ফোনের স্ক্রিনে এখন যা দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + AloAccess.dump() + "\n\n" +
                         "পরের মাত্র একটি পদক্ষেপ বেছে শুধু একটি লাইনে দাও: ACTION|ছোট বাংলা বর্ণনা\n" +
-                        "ACTION হতে পারে: OPEN:youtube বা tiktok বা facebook বা whatsapp বা maps, CLICK:বাটনের হুবহু লেখা, TYPE:লেখা, SCROLL:down বা up, BACK, HOME, WAIT, ASK:ব্যবহারকারীকে নাম ধরে ডেকে প্রশ্ন, DONE:শেষ বার্তা।\n" +
+                        "ACTION হতে পারে: OPEN:youtube বা tiktok বা facebook বা whatsapp বা maps, CLICK:বাটনের হুবহু লেখা, TYPE:লেখা, SCROLL:down বা up, BACK, HOME, WAIT, SMS:নম্বর::বার্তা, CALL:নম্বর, WA:নম্বর::বার্তা, FILES, APPS, DEVICE, REPORT, UNDO, ROUTINE, SKILL, ASK:প্রশ্ন, DONE:শেষ বার্তা।\n" +
                         "কাজ স্পষ্ট না বুঝলে ASK দাও। টাকা পাঠানো, কেনা, মোছা, পাসওয়ার্ডের মতো ঝুঁকির কাজে আগে ASK দাও। কাজ শেষ হলে DONE দাও।"
                     val r = ask(sysA, listOf(Msg("user", "পরের পদক্ষেপ কী?", 0L))).trim().lines().first { it.isNotBlank() }
                     val act = r.substringBefore("|").trim()
@@ -980,9 +990,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "SCROLL" -> { agentSay("▶ $desc"); AloAccess.scroll(arg.lowercase() != "up") }
                         "BACK" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                         "HOME" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
+                        "SMS" -> {
+                            val number = arg.substringBefore("::").trim()
+                            val message = arg.substringAfter("::", "").trim()
+                            if (number.isBlank() || message.isBlank()) log.add("SMS নম্বর বা বার্তা অসম্পূর্ণ")
+                            else if (confirmBlocking("$number নম্বরে এই SMS পাঠাব?\\n$message")) {
+                                @Suppress("DEPRECATION") val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+                                sm.sendMultipartTextMessage(num(number), null, sm.divideMessage(message), null, null)
+                                log.add("SMS পাঠানো হয়েছে: $number")
+                            } else { agentOn = false; agentSay("SMS বাতিল করা হয়েছে।") }
+                        }
+                        "CALL" -> {
+                            val number = num(arg)
+                            if (confirmBlocking("$number নম্বরে কল করব?")) startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
+                            else { agentOn = false; agentSay("কল বাতিল করা হয়েছে।") }
+                        }
+                        "WA" -> {
+                            val number = num(arg.substringBefore("::")).filter { it.isDigit() }
+                            val message = arg.substringAfter("::", "")
+                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\\n$message"))
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=" + Uri.encode(message))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            else { agentOn = false; agentSay("WhatsApp কাজ বাতিল করা হয়েছে।") }
+                        }
+                        "FILES" -> ui.post { openV7Files() }
+                        "APPS" -> ui.post { showApps() }
+                        "DEVICE" -> ui.post { showV7Message("ডিভাইস মনিটর", v7.deviceStatus()) }
+                        "REPORT" -> ui.post { showV7Message("ALO V7 রিপোর্ট", v7.report()) }
+                        "UNDO" -> agentSay(v7.undoLast())
+                        "ROUTINE" -> ui.post { addRoutineDialog() }
+                        "SKILL" -> ui.post { addSkillDialog() }
                         "WAIT" -> Thread.sleep(2000)
                         else -> log.add("একটা পদক্ষেপ বোঝা যায়নি")
                     }
+                    v7.updateJob(jobId, "running", log.joinToString("; ").take(500))
                     if (cmd != "DONE" && cmd != "ASK") log.add(desc)
                 }
                 if (agentOn) agentSay("অনেক ধাপ হয়ে গেছে, এখানে থামলাম। দরকার হলে আবার বলো।")
