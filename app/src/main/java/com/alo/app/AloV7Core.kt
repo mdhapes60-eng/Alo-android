@@ -265,7 +265,7 @@ class AloTaskService : android.app.Service() {
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel("alo_tasks", "আলোর ব্যাকগ্রাউন্ড কাজ", NotificationManager.IMPORTANCE_LOW)
         )
-        val open = PendingIntent.getActivity(this, 780, Intent(this, MainActivity::class.java),
+        val open = PendingIntent.getActivity(this, 780, Intent(this, MainActivity::class.java).putExtra("alo_routine_task", instruction),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "alo_tasks") else Notification.Builder(this)
         val notification = builder.setSmallIcon(android.R.drawable.ic_menu_manage)
