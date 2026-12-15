@@ -1028,7 +1028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
             "যাচাইকৃত মালিক বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] অ্যাকশন দাও; অন্য প্রজেক্টের APK-কে ALO APK Build বলে চালাবে না। " +
-            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, 2D/3D/মাল্টিপ্লেয়ার গেম, Creator Studio, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। বাস্তবে না করা কাজ সম্পন্ন বলবে না; অনুপস্থিত টুল বা অনুমতির সীমা জানাবে। কাজ শুরু করার আগে [[agent:অনুরোধ|বিস্তারিত কাজ]] দিয়ে কাজের ধরন ও ধাপ তৈরি করতে পারো; গেম প্রজেক্ট শুরুতে [[game:প্রজেক্টের নাম|সম্পূর্ণ ধারণা]] ব্যবহার করো, অগ্রগতি জানতে [[game_status]] এবং পরের ধাপ নিশ্চিত হলে [[game_next:|পরীক্ষা-নোট]] ব্যবহার করো। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
+            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, 2D/3D/মাল্টিপ্লেয়ার গেম, Creator Studio, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। অ্যাপ/ওয়েবসাইট/গেম/কোডিংয়ের নির্দেশ পেলে শুধু 'করব' বলবে না—সঙ্গে সঙ্গে [[agent:অনুরোধ|সম্পূর্ণ brief]] অথবা [[game:প্রজেক্টের নাম|সম্পূর্ণ ধারণা]] অ্যাকশন দিয়ে Autonomous Studio খুলবে। সেখানে প্রকৃত কাজের অবস্থা জানাবে; কোড, build বা test বাস্তবে না হলে সম্পন্ন বলবে না। অগ্রগতি জানতে [[game_status]] এবং পরের ধাপ নিশ্চিত হলে [[game_next:|পরীক্ষা-নোট]] ব্যবহার করো। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
@@ -1279,12 +1279,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun agentSay(t: String) { ui.post {
-        if (currentScreen == "work") recordWork("আলোর কাজের আপডেট", t) else bubble("model", t)
-        toast(t.take(60))
+        if (currentScreen == "work") recordWork("আলোর কাজের আপডেট", t)
+        else { bubble("model", t); toast(t.take(60)) }
     } }
 
     private fun startAgent(task: String) {
-        if (AloAccess.inst == null) { toast("কাজ করতে আগে ফোন কন্ট্রোল চালু করো"); startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return }
+        if (AloAccess.inst == null) {
+            recordWork("ফোন কন্ট্রোলের অনুমতি প্রয়োজন", "Android Accessibility চালু না থাকায় ফোনের কাজ শুরু করা যাচ্ছে না। Android নিজে অনুমতি চাইবে; এটি নিরাপত্তার কারণে ব্যবহারকারীকে দিতে হয়।")
+            toast("কাজ করতে আগে ফোন কন্ট্রোল চালু করো")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
         if (agentOn) { toast("আগের কাজ চলছে। থামাতে ⏹ চাপো"); return }
         agentOn = true
         try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, AloTaskService::class.java)) else startService(Intent(this, AloTaskService::class.java)) } catch (_: Exception) {}
@@ -1436,7 +1441,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         recordWork("কাজের পরিকল্পনা", route.stages.joinToString(" → "), 8)
                         val jobId = v7.addJob(request, "domain=" + route.domain)
                         v7.updateJob(jobId, "planned", "ধরন: " + route.domain + "; ধাপ: " + route.stages.joinToString(" → "))
-                        startAgent(request)
+                        if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") startAgent(request)
+                        else recordWork("কাজের ধরন শনাক্ত", "এটি সফটওয়্যার/গেম/জ্ঞানভিত্তিক কাজ। এই APK-তে সংশ্লিষ্ট পূর্ণ execution engine এখনও সংযুক্ত নয়; তাই পরিকল্পনা ও সীমাবদ্ধতা দেখানো হচ্ছে।", 10)
                     }
                     "agent" -> {
                         val request = if (b.isBlank()) a else "$a $b"
@@ -1456,12 +1462,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         recordWork("গেমের ধাপ নির্ধারিত", AloUniversalAgent.GAME_STAGES.joinToString(" → "), 8)
                         recordWork("বাস্তব গেম কোড/অ্যাসেট", "এই আপডেটে লাইভ Workspace ও প্রজেক্ট ট্র্যাকিং যুক্ত হচ্ছে; playable game তৈরির জন্য আলাদা game-engine build pipeline এখনও প্রয়োজন।", 8)
                     }
-                    "game_status" -> showV7Message("গেম প্রজেক্ট", universalAgent.gameProjectSummary())
+                    "game_status" -> recordWork("গেম প্রজেক্টের অবস্থা", universalAgent.gameProjectSummary())
                     "game_next" -> {
                         val project = universalAgent.advanceGameProject(b)
-                        showV7Message("গেম Workflow আপডেট", if (project == null) "আগে [[game:প্রজেক্টের নাম|গেমের ধারণা]] দিয়ে শুরু করো।" else universalAgent.gameProjectSummary())
+                        recordWork("গেম Workflow আপডেট", if (project == null) "আগে গেমের ধারণা দিয়ে শুরু করো।" else universalAgent.gameProjectSummary())
                     }
-                    "diag" -> showV7Message("ফোন পরীক্ষা", v7.diagnostics() + "\n\n" + v7.deviceStatus())
+                    "diag" -> recordWork("ফোন পরীক্ষা", v7.diagnostics() + "\n" + v7.deviceStatus())
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                     "home" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
                     "recents" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_RECENTS) }
