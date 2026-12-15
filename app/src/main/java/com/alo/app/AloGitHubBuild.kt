@@ -77,9 +77,9 @@ object AloGitHubBuild {
                     completed && success -> {
                         try {
                             val apk = downloadApk(context, runId, token)
-                            "✅ APK Build সফল। APK ফোনে সেভ হয়েছে।\\nAPK_PATH=" + apk.absolutePath
+                            "✅ APK Build সফল। APK ফোনে সেভ হয়েছে।\nAPK_PATH=" + apk.absolutePath
                         } catch (e: Exception) {
-                            "⚠️ APK Build সফল হয়েছে, কিন্তু অ্যাপের ভেতরে APK নামানো যায়নি: " + (e.message ?: "download error").take(180) + "\\nBuild: $runUrl"
+                            "⚠️ APK Build সফল হয়েছে, কিন্তু অ্যাপের ভেতরে APK নামানো যায়নি: " + (e.message ?: "download error").take(180) + "\nBuild: $runUrl"
                         }
                     }
                     completed -> "❌ GitHub Actions Build ব্যর্থ হয়েছে। Error দেখতে: $runUrl"
