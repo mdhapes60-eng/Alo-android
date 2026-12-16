@@ -1750,7 +1750,7 @@ $logs
             val preferredKind = when {
                 Regex("(game|গেম|কুইজ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "game"
                 Regex("(website|web site|ওয়েবসাইট|ওয়েবসাইট)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "website"
-                Regex("(android|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|অ্যাপ|এপ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "android"
+                Regex("(android|app|application|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|অ্যাপ|এপ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "android"
                 else -> "software"
             }
             executeProjectRequest(t, preferredKind)
