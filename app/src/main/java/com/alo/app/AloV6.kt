@@ -1708,7 +1708,7 @@ $logs
 
     private fun isProjectCreationRequest(text: String): Boolean {
         val hasCreate = Regex("(বানাও|বানানোর|বানাতে|তৈরি কর|তৈরি করে|তৈরির জন্য|করে দাও|বিল্ড কর|নির্মাণ কর|make|build|create|develop|কোড কর|কোড লিখ)", RegexOption.IGNORE_CASE).containsMatchIn(text)
-        val hasType = Regex("(অ্যাপ|এপ|android|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|ওয়েবসাইট|ওয়েবসাইট|website|web site|game|গেম|software|সফটওয়্যার|সফটওয়্যার|counter|কাউন্টার)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val hasType = Regex("(app|application|অ্যাপ|এপ|android|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|ওয়েবসাইট|ওয়েবসাইট|website|web site|game|গেম|quiz|কুইজ|software|সফটওয়্যার|সফটওয়্যার|counter|কাউন্টার)", RegexOption.IGNORE_CASE).containsMatchIn(text)
         return hasCreate && hasType
     }
 
