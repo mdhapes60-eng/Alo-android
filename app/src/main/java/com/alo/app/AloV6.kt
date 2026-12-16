@@ -1538,19 +1538,17 @@ $logs
                 val o = a.getJSONObject(i)
                 restored.add(Triple(o.getString("r"), o.getString("t"), o.getLong("at")))
             }
-        } catch (e: Exception) {}
-        val backup = conversationVault().load()
+        } catch (_: Exception) {}
+        val vault = conversationVault()
+        val backup = vault.load()
         val merged = (backup + restored).distinctBy { "${it.first}|${it.second}|${it.third}" }
             .sortedBy { it.third }.takeLast(1000)
         chat.clear()
         merged.forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
-        if (chat.isNotEmpty()) {
-            val recent = JSONArray()
-            merged.takeLast(300).forEach { (role, text, at) ->
-                recent.put(JSONObject().put("r", role).put("t", text).put("at", at))
-            }
-            p.edit().putString(key, recent.toString()).apply()
-            if (profile == "guest") p.edit().putString("chat", recent.toString()).apply()
+        // Remove legacy plaintext SharedPreferences only after the encrypted vault confirms a save.
+        if (vault.save(merged)) {
+            p.edit().remove(key).apply()
+            if (profile == "guest") p.edit().remove("chat").apply()
         }
         ctx = chat.size
     }
@@ -1558,14 +1556,18 @@ $logs
         while (chat.size > 1000) { chat.removeAt(0); if (ctx > 0) ctx-- }
         val profile = conversationProfile()
         val snapshot = chat.map { Triple(it.r, it.t, it.at) }
-        val recent = JSONArray()
-        snapshot.takeLast(300).forEach { (role, text, at) ->
-            recent.put(JSONObject().put("r", role).put("t", text).put("at", at))
+        val saved = conversationVault().save(snapshot)
+        if (!saved) {
+            val notified = p.getBoolean("conversation_vault_error_notified", false)
+            if (!notified) {
+                p.edit().putBoolean("conversation_vault_error_notified", true).apply()
+                ui.post { toast("নিরাপদ স্থানীয় চ্যাট সংরক্ষণে সমস্যা হয়েছে।") }
+            }
+        } else {
+            p.edit().remove("chat_$profile").apply()
+            if (profile == "guest") p.edit().remove("chat").apply()
         }
-        p.edit().putString("chat_$profile", recent.toString()).apply()
-        if (profile == "guest") p.edit().putString("chat", recent.toString()).apply()
-        conversationVault().save(snapshot)
-        // Conversation history is intentionally stored only on this device.
+        // Conversation history is stored only on this device, encrypted with Android Keystore.
     }
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 
