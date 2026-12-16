@@ -765,10 +765,22 @@ $logs
         return v
     }
 
+    private fun confirmClearChat() {
+        AlertDialog.Builder(this).setTitle("সব কথোপকথন মুছবে?")
+            .setMessage("এতে এই account-এর local ও Cloud Memory থেকে সংরক্ষিত কথোপকথন মুছে যাবে। নিশ্চিত না হলে Cancel করো।")
+            .setPositiveButton("হ্যাঁ, মুছে ফেলো") { _, _ ->
+                chat.clear()
+                ctx = 0
+                saveChat()
+                show("history")
+                toast("Conversation history clear হয়েছে")
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun historyView(): View {
         val fmt = SimpleDateFormat("d MMM, hh:mm a", Locale("bn"))
         val views = mutableListOf<View>(tv("🕘 হিস্ট্রি", 24f, TX, true),
-            btn("🗑 সব মুছুন", CARD) { chat.clear(); ctx = 0; saveChat(); show("history") })
+            btn("🗑 সব মুছুন", CARD) { confirmClearChat() })
         val users = chat.filter { it.r == "user" }.reversed()
         if (users.isEmpty()) views.add(tv("এখনো কোনো কথা হয়নি।", 14f, MUT))
         users.forEach { views.add(card().apply { addView(tv(it.t, 15f)); addView(tv(fmt.format(Date(it.at)), 12f, MUT)) }) }
