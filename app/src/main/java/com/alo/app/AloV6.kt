@@ -438,6 +438,14 @@ $logs
                 actions.addView(btn("ZIP") { exportProjectZip() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
                 if (project.kind == "android" || project.kind == "game") {
                     addView(btn("⚙ APK Build") { buildProjectApk() }, lp(6))
+                    val savedApk = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "PROJECT-latest.apk")
+                    if (savedApk.exists() && savedApk.length() > 100_000L) {
+                        addView(btn("⬇ APK Download / Install", 0xFF256D50.toInt()) { promptInstallProjectApk(savedApk.absolutePath) }, lp(6))
+                    }
+                } else if (project.kind == "website") {
+                    addView(btn("🌐 Free Website Publish", 0xFF256D50.toInt()) { publishWebsite() }, lp(6))
+                    val published = p.getString("website_url_${project.id}", "") ?: ""
+                    if (published.isNotBlank()) addView(btn("🔗 Live Website খুলুন") { openPublishedWebsite(published) }, lp(6))
                 }
                 addView(actions, lp(6))
             }, lp(7))
@@ -1087,7 +1095,14 @@ $logs
             .setView(box)
             .setPositiveButton("Login") { _, _ -> performAccountAuth(email.text.toString(), password.text.toString(), false) }
             .setNeutralButton("নতুন Account তৈরি") { _, _ -> performAccountAuth(email.text.toString(), password.text.toString(), true) }
-            .setNegativeButton("বাতিল", null).show()
+            .setNegativeButton("Password Reset") { _, _ ->
+                val address = email.text.toString().trim()
+                if (address.isBlank()) toast("আগে Email লিখো")
+                else thread {
+                    try { cloudAccount.sendPasswordReset(address); ui.post { toast("Password Reset email পাঠানো হয়েছে") } }
+                    catch (e: Exception) { ui.post { toast(e.message ?: "Reset email পাঠানো যায়নি") } }
+                }
+            }.show()
     }
 
     private fun performAccountAuth(email: String, password: String, create: Boolean) {
@@ -2075,6 +2090,48 @@ $currentFiles
         }
     }
 
+    private fun publishWebsite() {
+        val project = AloProjectEngine.latest(this)
+        if (project == null || project.kind != "website") {
+            toast("আগে Website Creator দিয়ে একটি Website তৈরি করো")
+            return
+        }
+        recordWork("Free Website Publish", "GitHub Pages-এ website deploy শুরু হচ্ছে।", 10)
+        AloWebsitePublish.start(this, project, onProgress = { stage ->
+            ui.post { recordWork("Website Publish", stage, 50) }
+        }) { result ->
+            ui.post {
+                if (result.startsWith("WEBSITE_URL=")) {
+                    val url = result.substringAfter("WEBSITE_URL=").substringBefore("\n")
+                    val state = result.substringAfter("PAGES_STATUS=", "deploying").trim()
+                    p.edit().putString("website_url_${project.id}", url).apply()
+                    val message = if (state == "built") "Website Publish সফল! Free Live Link: $url" else "Website GitHub Pages-এ পাঠানো হয়েছে। Deploy শেষ হতে কিছু সময় লাগতে পারে: $url"
+                    addMsg("model", message)
+                    if (currentScreen != "work") bubble("model", message)
+                    recordWork("Website Live Link প্রস্তুত", message, if (state == "built") 100 else 85)
+                    AlertDialog.Builder(this).setTitle("🌐 Website Publish")
+                        .setMessage(message)
+                        .setPositiveButton("Website খোলো") { _, _ -> openPublishedWebsite(url) }
+                        .setNeutralButton("লিংক কপি") { _, _ ->
+                            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("ALO Website", url))
+                            toast("Website link কপি হয়েছে")
+                        }.setNegativeButton("বন্ধ", null).show()
+                } else {
+                    val error = result.removePrefix("WEBSITE_PUBLISH_FAILED=").take(850)
+                    recordWork("Website Publish সমস্যা", error, 30)
+                    toast("Website Publish হয়নি: " + error.take(150))
+                    addMsg("model", "Website Publish করা যায়নি: $error")
+                    if (currentScreen != "work") bubble("model", "Website Publish করা যায়নি: $error")
+                }
+            }
+        }
+    }
+
+    private fun openPublishedWebsite(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { toast("Browser খোলা যায়নি") }
+    }
+
     private fun showProjectFiles() {
         val project = AloProjectEngine.latest(this)
         if (project == null) { toast("এখনো কোনো source project তৈরি হয়নি"); return }
@@ -2124,6 +2181,7 @@ $currentFiles
                 when (k) {
                     "owner" -> ownerDialog()
                     "build" -> startGitHubBuild()
+                    "publish" -> publishWebsite()
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
                     "ytupload" -> guard("নির্বাচিত ভিডিওটি YouTube-এ শেয়ার স্ক্রিনে পাঠাব?") { uploadYouTubeVideo() }
