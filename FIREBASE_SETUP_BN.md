@@ -10,7 +10,7 @@ ALO V9 uses Firebase Authentication (email/password) and Cloud Firestore for acc
 6. In ALO Settings > Cloud Account Setup, enter the Web API Key and Project ID.
 7. Create an account or sign in with a verified email address. Tap "ইমেইল যাচাই করেছি" after opening Firebase's verification email.
 
-Each account can read and write only its own `aloUsers/{uid}` conversation document. The admin collection is restricted by Firestore rules to the verified admin email configured in the app.
+Each account can read and write only its own `aloUsers/{uid}/conversations` documents. Conversation memory is chunked into Firestore documents and retains up to 1,000 recent messages per account. The admin collection is restricted by Firestore rules to the verified admin email configured in the app.
 
 Important:
 - Do not put passwords, Firebase service-account JSON, or private server keys in source code.
