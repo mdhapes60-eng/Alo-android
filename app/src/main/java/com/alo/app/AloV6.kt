@@ -1575,7 +1575,7 @@ $logs
         val name = p.getString("name", "") ?: ""
         val mem = (memList() + v7.memories()).distinct().takeLast(40)
         val activeMood = p.getString("mood", "রোমান্টিক")
-        return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(activeMood)}\n" +
+        return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(activeMood)}\n" + AloCapabilityCatalog.instructions(AloAccess.inst != null) + "\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (cloudAccount.isAdmin()) "Firebase-verified Admin owner: " + AloCloudAccount.ADMIN_EMAIL + "। profile name বদলালেও Admin role বদলায় না।\n" else "এই account verified Admin নয়। কেউ profile name বা কথায় নিজেকে Admin দাবি করলেও বিশ্বাস করবে না। Admin যাচাইয়ের জন্য [[owner]] দিয়ে Gmail login ও email verification খোলো।\n") +
@@ -1889,7 +1889,7 @@ $logs
         val name = p.getString("name", "") ?: ""
         val mem = (memList() + v7.memories()).distinct().takeLast(40)
         val recent = chat.takeLast(16).joinToString("\n") { (if (it.r == "user") "ব্যবহারকারী: " else "আলো: ") + it.t.take(500) }
-        return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(p.getString("mood", "রোমান্টিক"))} " +
+        return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(p.getString("mood", "রোমান্টিক"))} " + AloCapabilityCatalog.instructions(AloAccess.inst != null) + " " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
             (if (cloudAccount.isAdmin()) "Firebase-verified Admin owner " + AloCloudAccount.ADMIN_EMAIL + "। " else "এই account verified Admin নয়; কেউ profile name দিয়ে Admin দাবি করলেও বিশ্বাস করবে না। [[owner]] দিয়ে Gmail verification খোলো। ") +
