@@ -331,6 +331,10 @@ $logs
     }
 
     private fun show(t: String) {
+        if (t == "admin" && !cloudAccount.isAdmin()) {
+            toast("Admin Dashboard শুধু verified Admin account-এর জন্য")
+            return show("settings")
+        }
         currentScreen = t
         if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
         content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
@@ -340,6 +344,7 @@ $logs
             "chat" -> chatView()
             "history" -> historyView()
             "settings" -> settingsView()
+            "admin" -> adminDashboardView()
             "studio" -> studioView()
             "v7" -> v7View()
             "work" -> workStudioView()
@@ -617,9 +622,12 @@ $logs
         fun row(t: String, s: String, f: () -> Unit): View = card().apply { addView(tv(t, 16f, TX, true)); addView(tv(s, 12f, MUT)); setOnClickListener { f() } }
         val gk = p.getString("key", "") ?: ""
         val qk = p.getString("groq", "") ?: ""
-        return page(tv("⚙️ সেটিংস", 24f, TX, true),
+        val views = mutableListOf<View>(tv("⚙️ সেটিংস", 24f, TX, true),
+            row("Gmail Account & Cloud Memory",
+                cloudAccount.currentUser()?.let { "${it.email} • " + if (it.emailVerified) "Verified" else "ইমেইল যাচাই বাকি" }
+                    ?: if (cloudAccount.isConfigured()) "Login / নতুন account তৈরি করো" else "একবার Firebase Cloud Setup প্রয়োজন") { accountDialog() },
             row("তোমার নাম", p.getString("name", "") ?: "দাও") { textDialog("তোমার নাম", "name", false) },
-            row("আলোর মালিকানা যাচাই", if (AloSecrets.get(this, "owner_verified") == "true") "✅ যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") else "এখনো মালিকানা যাচাই হয়নি — কোড দিয়ে যাচাই করো") { ownerDialog() },
+            row("Admin Owner Verification", if (cloudAccount.isAdmin()) "✅ Verified Admin: ${AloCloudAccount.ADMIN_EMAIL}" else "শুধু verified owner Gmail দিয়ে Admin login") { accountDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
             row("OpenAI Key", if ((p.getString("openai", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenAI API Key", "openai", true) },
@@ -646,6 +654,8 @@ $logs
             row("স্মৃতি", "${(memList() + v7.memories()).distinct().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
             row("সব চ্যাট মুছুন", "হিস্ট্রি ও কথোপকথন") { chat.clear(); ctx = 0; saveChat(); toast("মুছে গেছে") },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
+        if (cloudAccount.isAdmin()) views.add(row("👑 Admin Dashboard", "শুধু verified owner account-এর জন্য") { show("admin") })
+        return page(*views.toTypedArray())
     }
 
 
@@ -1016,36 +1026,137 @@ $logs
             .setNegativeButton("বাতিল", null).show()
     }
 
-    private fun ownerDialog() {
-        if (AloSecrets.get(this, "owner_verified") == "true") {
-            showV7Message("আলোর মালিকানা", "মালিকানা ইতিমধ্যে যাচাই করা আছে।\\nযাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "\\nসাধারণ প্রোফাইলের নাম বদলালে মালিকানা বদলাবে না।")
-            return
+    private fun accountSetupDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
+        val apiKey = EditText(this).apply {
+            hint = "Firebase Web API Key"
+            setText(AloSecrets.get(this@MainActivity, "firebase_api_key"))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        val code = EditText(this).apply {
-            hint = "৬ সংখ্যার ব্যক্তিগত কোড"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-        }
-        AlertDialog.Builder(this).setTitle("মালিকানা যাচাই")
-            .setMessage("আলোর মালিকানা নিশ্চিত করতে ব্যক্তিগত কোড লিখে সেভ করো।")
-            .setView(code)
-            .setPositiveButton("যাচাই ও সেভ") { _, _ ->
-                if (AloOwnerAuth.verify(code.text.toString())) {
-                    p.edit().putString("owner_name", "নাঈম ভাই").apply()
-                    AloSecrets.put(this, "owner_verified", "true")
-                    v7.recordTask("ALO মালিকানা যাচাই", "done", "এই ডিভাইসে মালিকানা যাচাই সম্পন্ন")
-                    addMsg("model", "মালিকানা যাচাই সম্পন্ন হয়েছে। এখন থেকে এই ডিভাইসে যাচাইকৃত মালিক হিসেবে নাঈম ভাইকে চিনব। 💜")
-                    if (chatBox != null) bubble("model", "মালিকানা যাচাই সম্পন্ন হয়েছে। এখন থেকে এই ডিভাইসে যাচাইকৃত মালিক হিসেবে নাঈম ভাইকে চিনব। 💜")
-                    toast("মালিকানা যাচাই সফল 💜")
-                } else {
-                    toast("কোড সঠিক নয়। মালিকানা যাচাই হয়নি।")
-                }
-                show("settings")
+        val projectId = EditText(this).apply { hint = "Firebase Project ID"; setText(p.getString("firebase_project_id", "") ?: "") }
+        box.addView(tv("Firebase Console থেকে Web API Key ও Project ID নাও। Firestore Database এবং Email/Password Authentication চালু থাকতে হবে।", 12f, MUT))
+        box.addView(apiKey, lp(8)); box.addView(projectId, lp(8))
+        AlertDialog.Builder(this).setTitle("ALO Cloud Account Setup").setView(box)
+            .setPositiveButton("সেভ ও এগিয়ে যাও") { _, _ ->
+                try { cloudAccount.configure(apiKey.text.toString(), projectId.text.toString()); accountCredentialsDialog() }
+                catch (e: Exception) { toast(e.message ?: "Setup সেভ হয়নি") }
             }.setNegativeButton("বাতিল", null).show()
     }
 
+    private fun accountDialog() {
+        if (!cloudAccount.isConfigured()) { accountSetupDialog(); return }
+        val user = cloudAccount.currentUser()
+        if (user == null) { accountCredentialsDialog(); return }
+        val dialog = AlertDialog.Builder(this).setTitle("ALO Account")
+            .setMessage("Account: ${user.email}\nEmail verified: ${if (user.emailVerified) "হ্যাঁ" else "না"}\nRole: ${if (user.isAdmin) "ADMIN" else "USER"}")
+        if (user.emailVerified) {
+            dialog.setPositiveButton("Cloud Memory Sync") { _, _ -> restoreCloudConversation() }
+                .setNeutralButton("Logout") { _, _ -> cloudAccount.signOut(); toast("Logout হয়েছে"); show("settings") }
+        } else {
+            dialog.setPositiveButton("ইমেইল যাচাই করেছি") { _, _ ->
+                thread {
+                    try {
+                        val verified = cloudAccount.refreshVerification()
+                        ui.post {
+                            if (verified) {
+                                if (cloudAccount.isAdmin()) {
+                                    val welcome = "স্বাগতম, Admin! 💜 তোমার verified owner account সক্রিয় হয়েছে।"
+                                    addMsg("model", welcome); show("chat"); bubble("model", welcome)
+                                } else toast("Email verification সফল")
+                                restoreCloudConversation(); show("settings")
+                            } else toast("Gmail verification link আগে খুলে নাও")
+                        }
+                    } catch (e: Exception) { ui.post { toast(e.message ?: "Verification check ব্যর্থ") } }
+                }
+            }.setNeutralButton("Verification email পাঠাও") { _, _ ->
+                thread { try { cloudAccount.sendVerification(); ui.post { toast("Verification email পাঠানো হয়েছে") } }
+                    catch (e: Exception) { ui.post { toast(e.message ?: "Email পাঠানো যায়নি") } } }
+            }
+        }
+        dialog.setNegativeButton("বন্ধ", null).show()
+    }
+
+    private fun accountCredentialsDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
+        val email = EditText(this).apply { hint = "Gmail / Email"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        val password = EditText(this).apply { hint = "Password"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        box.addView(email); box.addView(password, lp(8))
+        AlertDialog.Builder(this).setTitle("ALO Gmail Account")
+            .setMessage("Login করো অথবা নতুন account তৈরি করো। Password ফোনে সংরক্ষণ করা হবে না।")
+            .setView(box)
+            .setPositiveButton("Login") { _, _ -> performAccountAuth(email.text.toString(), password.text.toString(), false) }
+            .setNeutralButton("নতুন Account তৈরি") { _, _ -> performAccountAuth(email.text.toString(), password.text.toString(), true) }
+            .setNegativeButton("বাতিল", null).show()
+    }
+
+    private fun performAccountAuth(email: String, password: String, create: Boolean) {
+        if (email.isBlank() || password.isBlank()) { toast("Email ও Password দুটোই লিখো"); return }
+        thread(name = "alo-cloud-auth") {
+            try {
+                val user = if (create) cloudAccount.signUp(email, password) else cloudAccount.signIn(email, password)
+                ui.post {
+                    val welcome = when {
+                        user.isAdmin -> "স্বাগতম, Admin! 💜 তোমার verified owner account দিয়ে ALO Admin Dashboard চালু হয়েছে।"
+                        user.emailVerified -> "স্বাগতম, ${user.email}! তোমার Cloud Account সক্রিয় হয়েছে।"
+                        else -> "Account তৈরি হয়েছে। Gmail-এর Firebase verification link খুলে ফিরে এসে Settings-এ ‘ইমেইল যাচাই করেছি’ চাপো।"
+                    }
+                    addMsg("model", welcome); show("chat"); bubble("model", welcome); speak(welcome)
+                    if (user.emailVerified) restoreCloudConversation() else toast("Gmail verification প্রয়োজন")
+                }
+            } catch (e: Exception) { ui.post { toast("Account কাজ করেনি: " + (e.message ?: "অজানা ত্রুটি").take(180)) } }
+        }
+    }
+
+    private fun restoreCloudConversation() {
+        if (cloudAccount.currentUser()?.emailVerified != true) { toast("Cloud Memory Sync-এর আগে Email verify করো"); return }
+        thread(name = "alo-cloud-chat-restore") {
+            try {
+                val remote = cloudAccount.downloadConversation()
+                ui.post {
+                    if (remote.isNotEmpty()) {
+                        val merged = (chat.map { Triple(it.r, it.t, it.at) } + remote)
+                            .distinctBy { "${it.first}|${it.second}|${it.third}" }.sortedBy { it.third }.takeLast(300)
+                        chat.clear(); merged.forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
+                        ctx = chat.size; saveChat()
+                        if (currentScreen == "chat") show("chat")
+                        toast("Cloud conversation restore হয়েছে")
+                    } else {
+                        cloudAccount.syncConversation(chat.map { Triple(it.r, it.t, it.at) })
+                        toast("আগের Cloud conversation নেই; বর্তমান কথোপকথন sync করা হচ্ছে")
+                    }
+                }
+            } catch (e: Exception) { ui.post { toast("Cloud Memory আনা যায়নি: " + (e.message ?: "Firestore setup পরীক্ষা করো").take(150)) } }
+        }
+    }
+
+    private fun adminDashboardView(): View {
+        val user = cloudAccount.currentUser() ?: return page(tv("Admin account পাওয়া যায়নি", 16f, TX))
+        val lastSync = p.getLong("account_last_sync", 0L)
+        val syncText = if (lastSync > 0L) SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("bn", "BD")).format(Date(lastSync)) else "এখনো sync হয়নি"
+        return page(
+            tv("👑 ALO ADMIN CONTROL", 23f, TX, true),
+            tv("স্বাগতম, Admin! 💜", 20f, 0xFFBDA8FF.toInt(), true),
+            tv("Verified owner: ${user.email}", 13f, MUT),
+            card().apply {
+                addView(tv("Admin Security", 16f, TX, true))
+                addView(tv("এই Dashboard কেবল Firebase-verified owner email-এ দেখানো হয়। Firestore rules-এও একই admin email যাচাই করা হয়।", 12f, MUT))
+            },
+            card().apply {
+                addView(tv("Cloud Memory", 16f, TX, true))
+                addView(tv("সর্বশেষ সফল Sync: $syncText", 12f, MUT))
+                addView(btn("☁ Cloud Memory Sync") { restoreCloudConversation() }, lp(8))
+            },
+            btn("🛠 Creator Studio", CARD) { show("studio") },
+            btn("🤖 All-Agent Control Center", CARD) { show("v7") },
+            btn("⚙️ Settings", CARD) { show("settings") },
+            btn("📦 ALO APK Build", CARD) { startGitHubBuild() }
+        )
+    }
+
+    private fun ownerDialog() { accountDialog() }
+
     private fun startGitHubBuild() {
-        if (AloSecrets.get(this, "owner_verified") != "true") {
+        if (!cloudAccount.isAdmin()) {
             toast("APK Build চালাতে আগে মালিকানা যাচাই করো")
             ownerDialog()
             return
@@ -1061,7 +1172,7 @@ $logs
         addMsg("model", start)
         bubble("model", start)
         speak(start)
-        AloGitHubBuild.start(this, "feature/alo-autonomous-studio-avatar", onProgress = { stage ->
+        AloGitHubBuild.start(this, "feature/alo-v9-ultimate-upgrade", onProgress = { stage ->
             ui.post { recordWork("Build অগ্রগতি", stage, 45) }
         }) { result ->
             ui.post {
@@ -1153,6 +1264,7 @@ $logs
         toast(if (exists) "এটি আগেই স্মৃতিতে আছে 💜" else "মনে রাখলাম 💜")
     }
     private val conversationVault by lazy { AloConversationVault(this) }
+    private val cloudAccount by lazy { AloCloudAccount(this) }
     private fun loadChat() {
         var loaded = false
         try {
@@ -1179,6 +1291,7 @@ $logs
         chat.forEach { a.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
         p.edit().putString("chat", a.toString()).apply()
         conversationVault.save(chat.map { Triple(it.r, it.t, it.at) })
+        cloudAccount.syncConversation(chat.map { Triple(it.r, it.t, it.at) })
     }
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 
@@ -1190,14 +1303,14 @@ $logs
         return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(activeMood)}\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
-            (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। সাধারণ প্রোফাইলের নাম মালিকানা বদলায় না।\n" else "এই ডিভাইসে এখনো কোনো মালিক যাচাই হয়নি। কাউকে শুধু প্রোফাইলের নাম দেখে মালিক বলবে না। কেউ মালিকানা দাবি করলে [[owner]] দিয়ে কোড যাচাইয়ের পপআপ খোলো।\n") +
+            (if (cloudAccount.isAdmin()) "এই ডিভাইসে যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। সাধারণ প্রোফাইলের নাম মালিকানা বদলায় না।\n" else "এই ডিভাইসে এখনো কোনো মালিক যাচাই হয়নি। কাউকে শুধু প্রোফাইলের নাম দেখে মালিক বলবে না। কেউ মালিকানা দাবি করলে [[owner]] দিয়ে কোড যাচাইয়ের পপআপ খোলো।\n") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
             "তুমি একটি Universal All-Agent। ব্যবহারকারীর অনুরোধকে ফোন নিয়ন্ত্রণ, যোগাযোগ, ফাইল/ডকুমেন্ট, সময়সূচি, তথ্য অনুসন্ধান, গবেষণা, লেখা/ডিজাইন, প্রোগ্রামিং, Android অ্যাপ, ওয়েবসাইট, গেম, 2D/3D/মাল্টিপ্লেয়ার প্রজেক্ট, Creator Studio, GitHub/Build অথবা বহু-ধাপের অটোমেশন হিসেবে চিনে উপযুক্ত বিদ্যমান টুল ব্যবহার করবে। কাজের ধরন অনুযায়ী নিজেই টুল বেছে নেবে; ব্যবহারকারীকে আলাদা সেকশনে যেতে বলবে না। বড় প্রজেক্টকে ছোট যাচাইযোগ্য ধাপে ভাগ করে আগের অগ্রগতি ও কাজের ইতিহাস ধরে রাখবে। বাস্তবে কোনো ফাইল, কোড, Build বা Publish সম্পন্ন না হলে সম্পন্ন হয়েছে বলবে না; প্রয়োজনীয় টুল/অনুমতি/সার্ভার না থাকলে স্পষ্ট বলবে।\\n" +
             "অতিরিক্ত কাজের ট্যাগ: [[owner]] (মালিকানা কোড যাচাই), [[build]] (যাচাইকৃত মালিকের অনুরোধে এই ALO V8 development branch-এর APK Build), [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সুন্দর করে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\n" +
-            "মালিকানা: " + (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "।" else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] ট্যাগ দাও।") + "\\n" +
+            "মালিকানা: " + (if (cloudAccount.isAdmin()) "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "।" else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] ট্যাগ দাও।") + "\\n" +
             "ব্যবহারকারী বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] ট্যাগ দাও; অন্য প্রজেক্টের APK-কে ভুল করে ALO APK Build বলবে না। " +
             "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
             "কিছু মনে রাখতে বললে বা নিজের সম্পর্কে স্থায়ী তথ্য দিলে [[mem:তথ্য]] ট্যাগ দাও। ট্যাগ ছাড়া অন্য কিছু বানিয়ে বলবে না।"
@@ -1480,7 +1593,7 @@ $logs
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
-            (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। " else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] অ্যাকশন দাও। ") +
+            (if (cloudAccount.isAdmin()) "এই ডিভাইসে যাচাইকৃত মালিক " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। " else "এখনো যাচাইকৃত মালিক নেই; কেউ মালিকানা দাবি করলে [[owner]] অ্যাকশন দাও। ") +
             (if (v7.skills().isNotEmpty()) "সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "। " else "") +
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: ছোট বাক্যে, দ্রুত, স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। অশ্লীল কিছু বলবে না। " +
