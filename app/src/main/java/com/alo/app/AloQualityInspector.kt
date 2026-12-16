@@ -77,7 +77,7 @@ object AloQualityInspector {
         val buttons = Regex("<button\\b", RegexOption.IGNORE_CASE).findAll(html).count()
         val handlers = Regex("onclick\\s*=|addEventListener\\s*\\(|onSubmit\\s*=", RegexOption.IGNORE_CASE).containsMatchIn(html)
         if (buttons == 0 || handlers) checks.add("Button interaction-এর handler evidence পাওয়া গেছে")
-        else issues.add("$buttonsটি button আছে কিন্তু handler evidence পাওয়া যায়নি")
+        else issues.add("${buttons}টি button আছে কিন্তু handler evidence পাওয়া যায়নি")
         if (Regex("viewport", RegexOption.IGNORE_CASE).containsMatchIn(html)) checks.add("Mobile viewport meta tag আছে")
         else issues.add("Responsive mobile viewport meta tag নেই")
     }
