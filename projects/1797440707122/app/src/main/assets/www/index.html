@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Two‑Player Ludo</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header>
+        <h1>Two‑Player Ludo</h1>
+        <div id="turn-indicator" class="indicator">Player 1's turn</div>
+    </header>
+
+    <main>
+        <!-- Gameplay root / canvas -->
+        <div id="game-root">
+            <section id="board-section">
+                <div id="board"></div>
+            </section>
+            <section id="controls-section">
+                <button id="roll-btn" class="action-btn">Roll Dice</button>
+                <div id="dice-display" class="dice">🎲 0</div>
+                <button id="reset-btn" class="action-btn secondary">Reset Game</button>
+            </section>
+        </div>
+    </main>
+
+    <!-- Start overlay -->
+    <div id="start-overlay" class="overlay">
+        <div class="overlay-content">
+            <h2>Welcome to Ludo</h2>
+            <p>Two players take turns rolling a dice and moving their token along the track. First to reach the finish line wins.</p>
+            <button id="start-btn" class="action-btn large">Start Game</button>
+        </div>
+    </div>
+
+    <!-- Result overlay -->
+    <div id="result-overlay" class="overlay hidden">
+        <div class="overlay-content">
+            <h2 id="result-message">Player X wins!</h2>
+            <button id="restart-btn" class="action-btn large">Play Again</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
