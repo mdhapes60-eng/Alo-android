@@ -1,0 +1,129 @@
+/*
+   Modern, colorful, mobile‑first CSS for the FB‑Name & Bangla‑Caption generator.
+   Uses CSS variables, flexbox and responsive breakpoints.
+*/
+:root {
+    --font-main: 'Helvetica Neue', Arial, sans-serif;
+    --color-bg: #f4f7fa;
+    --color-primary: #4267B2;   /* Facebook blue */
+    --color-secondary: #ff5e57; /* Accent */
+    --color-text: #333;
+    --color-card-bg: #fff;
+    --radius: 8px;
+    --gap: 1rem;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--font-main);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.site-header, .site-footer {
+    background: var(--color-primary);
+    color: #fff;
+    text-align: center;
+    padding: var(--gap);
+}
+
+.site-header h1 {
+    font-size: 1.5rem;
+}
+
+.site-main {
+    flex: 1;
+    max-width: 800px;
+    margin: var(--gap) auto;
+    width: 90%;
+    display: grid;
+    gap: calc(var(--gap) * 2);
+}
+
+.generator {
+    background: var(--color-card-bg);
+    border-radius: var(--radius);
+    padding: var(--gap);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+}
+
+.generator h2 {
+    color: var(--color-primary);
+    font-size: 1.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.input-group label {
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.input-group input {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ccc;
+    border-radius: var(--radius);
+    font-size: 1rem;
+}
+
+.btn {
+    cursor: pointer;
+    border: none;
+    border-radius: var(--radius);
+    padding: 0.6rem 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background 0.3s ease;
+}
+
+.btn.primary {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.btn.primary:hover {
+    background: #365899;
+}
+
+.output {
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    background: #e9f0f7;
+    border-left: 4px solid var(--color-primary);
+    border-radius: var(--radius);
+    font-family: monospace;
+    word-break: break-word;
+}
+
+@media (min-width: 600px) {
+    .site-header h1 {
+        font-size: 2rem;
+    }
+    .generator {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+    .generator > * {
+        flex: 1;
+    }
+    .generator h2 {
+        flex-basis: 100%;
+    }
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facebook Name & বাংলা ক্যাপশন জেনারেটর</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="site-header">
+        <h1>FB Name &nbsp;বাংলা ক্যাপশন জেনারেটর</h1>
+    </header>
+    <main class="site-main">
+        <!-- Facebook‑style name generator -->
+        <section class="generator" id="fb-name-section">
+            <h2>ফেসবুক নাম স্টাইল</h2>
+            <div class="input-group">
+                <label for="name-input">আপনার নাম লিখুন:</label>
+                <input type="text" id="name-input" placeholder="রহিম" autocomplete="off" />
+            </div>
+            <button id="generate-name-btn" class="btn primary">নাম তৈরি করুন</button>
+            <p class="output" id="fb-name-output"></p>
+        </section>
+
+        <!-- Dynamic Bangla caption generator -->
+        <section class="generator" id="bangla-caption-section">
+            <h2>ডায়নামিক বাংলা ক্যাপশন</h2>
+            <div class="input-group">
+                <label for="caption-input">ক্যাপশন লিখুন (ইংরেজি/বাংলা):</label>
+                <input type="text" id="caption-input" placeholder="Life is beautiful" autocomplete="off" />
+            </div>
+            <button id="generate-caption-btn" class="btn primary">ক্যাপশন তৈরি করুন</button>
+            <p class="output" id="bangla-caption-output"></p>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <p>© 2026 ফেসবুক নাম & বাংলা ক্যাপশন জেনারেটর</p>
+    </footer>
+    <script src="app.js"></script>
+</body>
+</html>
