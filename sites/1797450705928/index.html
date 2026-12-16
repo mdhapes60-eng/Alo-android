@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ফেসবুক নাম স্টাইল জেনারেটর ও বাংলা ক্যাপশন সার্চ</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="site-header">
+        <h1>ফেসবুক নাম স্টাইল জেনারেটর ও বাংলা ক্যাপশন সার্চ</h1>
+    </header>
+    <main class="site-main">
+        <section id="name-generator" class="card">
+            <h2>নাম জেনারেটর</h2>
+            <button id="genBtn" class="primary-btn">নাম জেনারেট করুন</button>
+            <p id="generatedName" class="output"></p>
+            <div class="list-container">
+                <h3>সকল নাম (৫০০)</h3>
+                <ul id="nameList" class="name-list"></ul>
+            </div>
+        </section>
+        <hr class="divider"/>
+        <section id="caption-search" class="card">
+            <h2>বাংলা ক্যাপশন অনুসন্ধান</h2>
+            <div class="search-controls">
+                <label for="categorySelect">ক্যাটাগরি:</label>
+                <select id="categorySelect" class="select-input">
+                    <option value="">সকল</option>
+                    <option value="প্রেরণা">প্রেরণা</option>
+                    <option value="ভালবাসা">ভালবাসা</option>
+                    <option value="হাস্যকর">হাস্যকর</option>
+                </select>
+                <input type="text" id="searchInput" class="text-input" placeholder="ক্যাপশন অনুসন্ধান...">
+                <button id="searchBtn" class="primary-btn">অনুসন্ধান</button>
+            </div>
+            <ul id="captionResults" class="caption-list"></ul>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <p>© 2026 ফেসবুক নাম জেনারেটর</p>
+    </footer>
+    <script src="app.js"></script>
+</body>
+</html>

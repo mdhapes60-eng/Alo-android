@@ -1,0 +1,124 @@
+// ---------- Data Generation ----------
+const adjectives = [
+    "প্রিয়",
+    "মিষ্টি",
+    "সোনার",
+    "নির্ভীক",
+    "দূরদর্শী",
+    "উজ্জ্বল",
+    "স্বপ্নিল",
+    "রহস্যময়",
+    "শক্তিশালী",
+    "অনন্য"
+];
+const nouns = [
+    "রবি",
+    "সুমন",
+    "কাব্য",
+    "অনুরাধা",
+    "মুক্তি",
+    "প্রকাশ",
+    "বসন্ত",
+    "মেঘ",
+    "নদী",
+    "চাঁদ"
+];
+
+// Generate exactly 500 distinct names
+const names = [];
+for (let i = 0; i < 500; i++) {
+    const adj = adjectives[i % adjectives.length];
+    const noun = nouns[Math.floor(i / adjectives.length) % nouns.length];
+    const name = `${adj}_${noun}_${i + 1}`;
+    names.push(name);
+}
+
+// ---------- Caption Data ----------
+const captions = [
+    // প্রেরণা
+    {category: "প্রেরণা", text: "আশা হাল ছেড়ে না, কারণ হাল ছেড়ে দিলে স্বপ্নই মারা যায়।"},
+    {category: "প্রেরণা", text: "যারা স্বপ্ন দেখেন, তারা কখনো জয়ী হয় না, যতক্ষণ না তারা কাজ শুরু করে।"},
+    {category: "প্রেরণা", text: "অধীরতা হল সফলতার পথে সবচেয়ে বড় বাধা।"},
+    {category: "প্রেরণা", text: "নিজের প্রতি বিশ্বাস রাখো, তবেই পৃথিবী তোমার হয়ে যাবে।"},
+    {category: "প্রেরণা", text: "যদি তুমি পারবে না, তবে কমপক্ষে চেষ্টা করো।"},
+    // ভালবাসা
+    {category: "ভালবাসা", text: "তোমার হাসি আমার হৃদয়ের দরজা খুলে দেয়।"},
+    {category: "ভালবাসা", text: "প্রেম হল দুটি আত্মার মধ্যে সঙ্গতি।"},
+    {category: "ভালবাসা", text: "যে দিন তুমি পাশে না থাকো, সেদিনই আমার দিন শেষ হয়।"},
+    {category: "ভালবাসা", text: "তোমার জন্য আমার হৃদয় নীরব গানের মতো গাইছে।"},
+    {category: "ভালবাসা", text: "প্রেমে কখনো না গুনুন বয়স, গুনুন কেবল মুহূর্তের মধুরতা।"},
+    // হাস্যকর
+    {category: "হাস্যকর", text: "ডায়েটের দিনগুলো সবসময়ই কালকের মতো থাকে।"},
+    {category: "হাস্যকর", text: "আমি দৌঁড়াতে পারি না, কিন্তু রিমোট কন্ট্রোল দৌড়ে যায়।"},
+    {category: "হাস্যকর", text: "সকালবেলার ঘুমের বোতলটা ভুলে গিয়ে রোজা রাখি।"},
+    {category: "হাস্যকর", text: "যদি কাজের শেষে তুমি ক্লান্ত হয়ে যাও, তবে মনে রেখো – তুমি এখনো গেমের লেভেল পার করেছ।"},
+    {category: "হাস্যকর", text: "বিলম্বের আরেকটি নাম – ‘অবশেষে সময়ের সাথে তাল মিলিয়ে চলা’।"}
+];
+
+// ---------- UI Elements ----------
+const genBtn = document.getElementById('genBtn');
+const generatedNameEl = document.getElementById('generatedName');
+const nameListEl = document.getElementById('nameList');
+const searchBtn = document.getElementById('searchBtn');
+const searchInput = document.getElementById('searchInput');
+const categorySelect = document.getElementById('categorySelect');
+const captionResultsEl = document.getElementById('captionResults');
+
+// ---------- Functions ----------
+function getRandomName() {
+    const idx = Math.floor(Math.random() * names.length);
+    return names[idx];
+}
+
+function renderAllNames() {
+    const fragment = document.createDocumentFragment();
+    names.forEach(name => {
+        const li = document.createElement('li');
+        li.textContent = name;
+        fragment.appendChild(li);
+    });
+    nameListEl.appendChild(fragment);
+}
+
+function filterCaptions() {
+    const query = searchInput.value.trim().toLowerCase();
+    const selectedCat = categorySelect.value;
+    const filtered = captions.filter(item => {
+        const matchesCat = selectedCat === '' || item.category === selectedCat;
+        const matchesText = item.text.toLowerCase().includes(query);
+        return matchesCat && matchesText;
+    });
+    renderCaptions(filtered);
+}
+
+function renderCaptions(list) {
+    captionResultsEl.innerHTML = '';
+    if (list.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'কোনো ক্যাপশন পাওয়া যায়নি।';
+        captionResultsEl.appendChild(li);
+        return;
+    }
+    const fragment = document.createDocumentFragment();
+    list.forEach(item => {
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${item.category}:</strong> ${item.text}`;
+        fragment.appendChild(li);
+    });
+    captionResultsEl.appendChild(fragment);
+}
+
+// ---------- Event Listeners ----------
+genBtn.addEventListener('click', () => {
+    const name = getRandomName();
+    generatedNameEl.textContent = name;
+});
+
+searchBtn.addEventListener('click', filterCaptions);
+searchInput.addEventListener('keypress', e => {
+    if (e.key === 'Enter') filterCaptions();
+});
+
+// ---------- Initial Render ----------
+renderAllNames();
+renderCaptions(captions);
