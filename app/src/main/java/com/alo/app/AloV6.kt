@@ -458,12 +458,17 @@ $logs
             setPadding(dp(14), dp(10), dp(14), dp(12))
             setBackgroundColor(BG)
         }
-        root.addView(tv("ALO AUTONOMOUS STUDIO • LIVE", 13f, 0xFFBDA8FF.toInt(), true))
+        val studioTop = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        studioTop.addView(tv("ALO AUTONOMOUS STUDIO • LIVE", 12f, 0xFFBDA8FF.toInt(), true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        studioTop.addView(btn("🎤 Voice") { show("chat"); listen() }, rlp())
+        studioTop.addView(btn("✕", CARD) { show("chat") }, rlp())
+        root.addView(studioTop)
         root.addView(tv(currentWorkTitle, 21f, TX, true), lp(4))
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
-        root.addView(avatar, LinearLayout.LayoutParams(-1, dp(150)))
+        root.addView(avatar, LinearLayout.LayoutParams(-1, dp(190)))
         val state = card().apply {
             addView(tv("● ALO কী করছে", 12f, 0xFFB69AFF.toInt(), true))
             val stageView = tv(currentWorkStage, 16f, TX, true)
@@ -1617,6 +1622,16 @@ $logs
         val t = text.trim(); if (t.isEmpty() || busy) return
         busy = true; input?.setText("")
         addMsg("user", t); bubble("user", t)
+        val moodCommand = moods.keys.firstOrNull { mood ->
+            t.contains(mood, true) && Regex("(মুড|মোড|mode|mood|হয়ে যাও|হয়ে যা|চালু করো|চালু কর)", RegexOption.IGNORE_CASE).containsMatchIn(t)
+        }
+        if (moodCommand != null) {
+            p.edit().putString("mood", moodCommand).apply()
+            val reply = "ঠিক আছে! এখন থেকে আমি $moodCommand মুডে কথা বলব। 💜"
+            addMsg("model", reply); bubble("model", reply); speak(reply)
+            busy = false
+            return
+        }
         if (isStudioOpenRequest(t)) {
             val project = AloProjectEngine.latest(this)
             val title = project?.title ?: "ALO Work Studio"
