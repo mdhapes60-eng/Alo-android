@@ -1978,19 +1978,22 @@ $logs
         stopSpeak()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("এই ফোনে ভয়েস ইনপুট নেই, লিখে বলো"); return }
         sr?.destroy(); sr = SpeechRecognizer.createSpeechRecognizer(this)
+        visibleAvatar?.setListening(true)
         sr!!.setRecognitionListener(object : RecognitionListener {
             override fun onResults(r: Bundle) {
                 micBtn?.text = "🎤"
+                visibleAvatar?.setListening(false)
                 val t = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!t.isNullOrBlank()) send(t) else if (live) ui.postDelayed({ listen() }, 500)
             }
             override fun onPartialResults(r: Bundle) { r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { input?.setText(it) } }
             override fun onError(e: Int) {
                 micBtn?.text = "🎤"
+                visibleAvatar?.setListening(false)
                 if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { live = false; liveBtn?.text = "📞 লাইভ"; toast("মাইক্রোফোনের অনুমতি দাও"); return }
                 if (live && !busy) ui.postDelayed({ listen() }, 800)
             }
-            override fun onReadyForSpeech(b: Bundle?) { micBtn?.text = "🔴" }
+            override fun onReadyForSpeech(b: Bundle?) { micBtn?.text = "🔴"; visibleAvatar?.setListening(true) }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
