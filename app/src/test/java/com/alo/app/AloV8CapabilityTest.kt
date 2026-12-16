@@ -1,0 +1,46 @@
+package com.alo.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AloMoodEngineTest {
+    @Test fun resolvesBengaliMoodCommands() {
+        assertEquals("রোমান্টিক", AloMoodEngine.resolveCommand("রোমান্টিক মুডে চলে যাও"))
+        assertEquals("হাসিখুশি", AloMoodEngine.resolveCommand("হাসতে হাসতে কথা বলো"))
+        assertEquals("রাগী", AloMoodEngine.resolveCommand("রেগে যাও"))
+        assertEquals("মন খারাপ", AloMoodEngine.resolveCommand("মন খারাপ মুড চালু করো"))
+        assertEquals("বন্ধুত্ব", AloMoodEngine.resolveCommand("বন্ধু মুডে হও"))
+    }
+
+    @Test fun everyMoodHasPromptVoiceAndAvatarStyle() {
+        AloMoodEngine.prompts.keys.forEach { mood ->
+            assertTrue(AloMoodEngine.instruction(mood).isNotBlank())
+            assertTrue(AloMoodEngine.ttsStyle(mood).isNotBlank())
+            assertNotNull(AloMoodEngine.avatarMotion(mood))
+        }
+    }
+
+    @Test fun unrelatedTextDoesNotChangeMood() {
+        assertEquals(null, AloMoodEngine.resolveCommand("আজ আবহাওয়া কেমন?"))
+    }
+}
+
+class AloCapabilityCatalogTest {
+    @Test fun phoneControlRequiresAccessibilityPermission() {
+        val disabled = AloCapabilityCatalog.instructions(false)
+        assertTrue(disabled.contains("Accessibility permission এখনো চালু নেই"))
+        assertTrue(disabled.contains("অনুমতি না পাওয়া পর্যন্ত কাজ হয়েছে বলবে না"))
+        val enabled = AloCapabilityCatalog.instructions(true)
+        assertTrue(enabled.contains("Android Accessibility চালু আছে"))
+        assertTrue(enabled.contains("প্রতিটি ধাপের ফল স্ক্রিন দেখে যাচাই করবে"))
+    }
+
+    @Test fun gatedCapabilitiesAreNotOverclaimed() {
+        val text = AloCapabilityCatalog.instructions(false)
+        assertTrue(text.contains("authenticated upload integration"))
+        assertTrue(text.contains("GitHub Actions workflow"))
+        assertTrue(text.contains("ব্যবহারকারী নিজে Send করবেন"))
+    }
+}

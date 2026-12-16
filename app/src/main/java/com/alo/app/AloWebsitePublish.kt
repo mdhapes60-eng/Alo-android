@@ -20,7 +20,7 @@ object AloWebsitePublish {
     private const val OWNER = "mdhapes60-eng"
     private const val REPO = "Alo-android"
     private const val BRANCH = "gh-pages"
-    private const val SOURCE_BRANCH = "feature/alo-v9-ultimate-upgrade"
+    private const val SOURCE_BRANCH = "alo-v8-local-memory-live-studio"
     private val http = OkHttpClient()
 
     fun start(context: Context, project: AloProjectEngine.Project,
