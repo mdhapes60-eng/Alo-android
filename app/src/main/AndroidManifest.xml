@@ -22,7 +22,7 @@
     <package android:name="com.zhiliaoapp.musically"/>
     <package android:name="com.google.android.youtube"/>
   </queries>
-  <application android:label="আলো" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <application android:label="আলো" android:icon="@drawable/alo_launcher_icon" android:roundIcon="@drawable/alo_launcher_icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <provider android:name=".AloApkProvider" android:authorities="com.alo.app.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
     <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
