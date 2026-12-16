@@ -2519,7 +2519,7 @@ $currentFiles
                         val d = num(a).filter { it.isDigit() }; val n = if (d.startsWith("01")) "88$d" else d
                         guard("$n নম্বরে হোয়াটসঅ্যাপ মেসেজ পাঠাব?\n\n$b") {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n?text=" + Uri.encode(b))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            if (AloAccess.inst != null) thread { for (i in 1..14) { Thread.sleep(700); if (AloAccess.click("Send", true) || AloAccess.click("পাঠান", true)) break } }
+                            // WhatsApp opens a prefilled draft; the user must tap Send themselves.
                         }
                     }
                     "sms" -> { val n = num(a); guard("$n নম্বরে SMS খসড়া খুলব?\n\n$b\nSend তুমি নিজে চাপবে।") {
