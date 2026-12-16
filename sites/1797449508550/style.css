@@ -1,0 +1,19 @@
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f0f4f8;color:#333;display:flex;flex-direction:column;min-height:100vh}
+header{text-align:center;padding:2rem;background:#4a90e2;color:#fff}
+header h1{margin-bottom:.5rem}
+main{flex:1;padding:1rem;max-width:800px;margin:auto;width:100%}
+.input-section{display:flex;gap:0.5rem;margin-bottom:1.5rem}
+#nameInput{flex:1;padding:0.5rem;font-size:1rem;border:2px solid #4a90e2;border-radius:4px}
+#generateBtn{padding:0.5rem 1rem;background:#4a90e2;color:#fff;border:none;border-radius:4px;cursor:pointer}
+#generateBtn:hover{background:#357ab8}
+.results{display:grid;gap:1rem}
+.result-card{background:#fff;padding:1rem;border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,0.1);display:flex;justify-content:space-between;align-items:center}
+.result-text{font-size:1.2rem;word-break:break-all}
+.copy-btn{background:#28a745;color:#fff;border:none;padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer}
+.copy-btn:hover{background:#218838}
+footer{text-align:center;padding:1rem;background:#e9ecef}
+@media (max-width:600px){
+ .input-section{flex-direction:column}
+ #generateBtn{width:100%}
+}
