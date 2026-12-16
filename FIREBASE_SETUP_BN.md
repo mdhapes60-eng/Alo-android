@@ -1,20 +1,29 @@
-# ALO V9 Cloud Account Setup (Free Firebase Spark)
+# ALO V8 Firebase Gmail login setup (free Spark plan)
 
-ALO V9 uses Firebase Authentication (email/password) and Cloud Firestore for account-based conversation backup.
+ALO V8 uses Firebase Authentication email/password only. Conversation history is intentionally stored locally on the phone; this version does not sync chat to Firestore.
 
-1. Create a Firebase project on the Firebase Console using the free Spark plan.
-2. In Authentication > Sign-in method, enable Email/Password.
-3. In Project settings > General, copy the Web API Key and Project ID.
-4. Create the default Cloud Firestore database.
-5. Publish the repository's `firestore.rules` in Firestore > Rules.
-6. In ALO Settings > Cloud Account Setup, enter the Web API Key and Project ID.
-7. Create an account or sign in with a verified email address. Tap "ইমেইল যাচাই করেছি" after opening Firebase's verification email.
+## One-time Firebase setup
 
-Each account can read and write only its own `aloUsers/{uid}/conversations` documents. Conversation memory is chunked into Firestore documents and retains up to 1,000 recent messages per account. The admin collection is restricted by Firestore rules to the verified admin email configured in the app.
+1. Open the Firebase Console and select your existing project (or create a project on the free Spark plan).
+2. Open **Authentication → Sign-in method** and enable **Email/Password**.
+3. Open **Project settings → General** and copy the **Web API Key**.
+4. In ALO, open **Settings → Gmail Login Setup**, paste the Web API Key, and save it.
+5. Open **Gmail Login & Local Chat**, create an account or sign in with the intended owner email.
+6. Open the Firebase verification email and verify the address. Return to ALO and refresh the verification state.
 
-Important:
-- Do not put passwords, Firebase service-account JSON, or private server keys in source code.
-- ALO stores only the Firebase refresh token and API key encrypted with Android Keystore; it never saves the account password.
-- The app cannot create the Firebase project or publish Firestore rules automatically. The owner must complete this one-time console setup.
-- Firestore free quotas and Firebase terms/limits apply; "free" is not unlimited.
-- If the Firebase project is not configured, ALO keeps its crash-resistant on-device conversation backup and clearly reports that cloud sync is unavailable.
+The Project ID and Firestore database URL are not required by this V8 login implementation.
+
+## Owner account and privacy
+
+- The app recognises the configured owner account only when the signed-in email matches the owner email configured in the app and Firebase reports that the email is verified.
+- Changing the visible profile name does not grant owner access.
+- The Firebase API key and refresh token are encrypted with Android Keystore. The account password is not saved by ALO.
+- Chat history is stored in app-private local storage. Clearing app data or uninstalling the app can remove local history.
+- No Firebase service-account JSON, private server key, password, or verification answer belongs in the Android source code.
+
+## Important limits
+
+- Firebase Authentication setup and email verification must be completed in the Firebase Console/email app; ALO cannot create or verify the Firebase project on the user's behalf.
+- Owner access is a client-side feature gate, not a server-side custom-claims authorization system. Do not use it as authorization for a public backend or private cloud data.
+- If the Web API Key is not configured or the owner email is not verified, the account/login flow cannot complete.
+- Firebase Spark has quotas and limits; free does not mean unlimited.
