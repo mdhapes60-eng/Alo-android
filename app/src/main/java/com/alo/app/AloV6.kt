@@ -114,6 +114,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var workProgressView: ProgressBar? = null
     private var workProgressLabel: TextView? = null
     private var workFeedView: LinearLayout? = null
+    private var workCodeHost: LinearLayout? = null
+    private var workPreviewHost: LinearLayout? = null
+    private var workCodePathView: TextView? = null
+    private var workPreviewStatus: TextView? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -304,6 +308,7 @@ $logs
         if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
         content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
         workStageView = null; workProgressView = null; workProgressLabel = null; workFeedView = null
+        workCodeHost = null; workPreviewHost = null; workCodePathView = null; workPreviewStatus = null; workCodeView = null; workPreviewWeb = null
         content.addView(when (t) {
             "chat" -> chatView()
             "history" -> historyView()
@@ -326,7 +331,7 @@ $logs
 
     private fun recordWork(stage: String, detail: String, progress: Int? = null, indeterminate: Boolean? = null) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            ui.post { recordWork(stage, detail, progress) }
+            ui.post { recordWork(stage, detail, progress, indeterminate) }
             return
         }
         currentWorkStage = stage.take(100)
@@ -357,60 +362,126 @@ $logs
     private fun workStudioView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(18))
+            setPadding(dp(14), dp(10), dp(14), dp(12))
             setBackgroundColor(BG)
         }
-        root.addView(tv("ALO AUTONOMOUS STUDIO", 13f, 0xFFBDA8FF.toInt(), true))
-        root.addView(tv(currentWorkTitle, 23f, TX, true), lp(6))
+        root.addView(tv("ALO AUTONOMOUS STUDIO • LIVE", 13f, 0xFFBDA8FF.toInt(), true))
+        root.addView(tv(currentWorkTitle, 21f, TX, true), lp(4))
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         visibleAvatar = avatar
-        root.addView(avatar, LinearLayout.LayoutParams(-1, dp(218)))
+        root.addView(avatar, LinearLayout.LayoutParams(-1, dp(150)))
         val state = card().apply {
-            addView(tv("● LIVE WORKSPACE", 12f, 0xFFB69AFF.toInt(), true))
-            val stageView = tv(currentWorkStage, 18f, TX, true)
+            addView(tv("● ALO কী করছে", 12f, 0xFFB69AFF.toInt(), true))
+            val stageView = tv(currentWorkStage, 16f, TX, true)
             workStageView = stageView
-            addView(stageView, lp(5))
+            addView(stageView, lp(4))
             val progressView = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = currentWorkProgress
-                isIndeterminate = workIndeterminate
+                max = 100; progress = currentWorkProgress; isIndeterminate = workIndeterminate
             }
             workProgressView = progressView
-            addView(progressView, lp(8))
-            val progressLabel = tv(if (workIndeterminate) "কাজ চলছে • প্রকৃত অগ্রগতি নির্ধারিত হলে দেখানো হবে" else "সম্পন্ন ধাপের ভিত্তিতে অবস্থা", 12f, MUT)
+            addView(progressView, lp(6))
+            val progressLabel = tv(if (workIndeterminate) "বাস্তব কাজের ইভেন্টের অপেক্ষায়" else "সম্পন্ন ধাপের ভিত্তিতে অবস্থা", 11f, MUT)
             workProgressLabel = progressLabel
-            addView(progressLabel, lp(4))
+            addView(progressLabel, lp(3))
         }
-        root.addView(state, lp(8))
+        root.addView(state, lp(7))
+
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val project = AloProjectEngine.latest(this)
         if (project != null) {
-            root.addView(card().apply {
+            body.addView(card().apply {
                 addView(tv("SOURCE PROJECT • ${project.title}", 13f, 0xFFBDA8FF.toInt(), true))
-                addView(tv("${project.files.size}টি ফাইল • ফোনে সংরক্ষিত", 12f, MUT), lp(4))
+                addView(tv("${project.files.size}টি ফাইল • ফোনে সংরক্ষিত", 12f, MUT), lp(3))
                 val actions = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
                 actions.addView(btn("📄 ফাইল") { showProjectFiles() }, LinearLayout.LayoutParams(0, -2, 1f))
-                actions.addView(btn("▶ Preview") { previewProject() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
                 actions.addView(btn("ZIP") { exportProjectZip() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
                 if (project.kind == "android" || project.kind == "game") {
-                    addView(btn("⚙ APK Build") { buildProjectApk() }, lp(8))
+                    addView(btn("⚙ APK Build") { buildProjectApk() }, lp(6))
                 }
-                addView(actions, lp(8))
-            }, lp(8))
+                addView(actions, lp(6))
+            }, lp(7))
         }
-        root.addView(tv("লাইভ কাজের ধারাবিবরণী", 15f, TX, true), lp(12))
-        val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        workFeedView = feed
-        if (workEvents.isEmpty()) feed.addView(tv("কাজের আপডেট আসার অপেক্ষায়…", 13f, MUT))
-        workEvents.take(24).forEach { entry ->
-            feed.addView(tv("◈  $entry", 12f, MUT).apply {
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = bg(CARD, 12)
-            }, lp(5))
-        }
-        val scroll = ScrollView(this).apply { addView(feed) }
+
+        body.addView(card().apply {
+            addView(tv("LIVE CODE • যে ফাইল তৈরি হচ্ছে", 13f, 0xFFBDA8FF.toInt(), true))
+            val path = tv("ফাইল আসার অপেক্ষায়…", 11f, MUT)
+            workCodePathView = path
+            addView(path, lp(3))
+            val code = tv("ALO যখন বাস্তব source file লিখবে, সেই ফাইলের বিষয়বস্তু এখানে দেখাবে।", 11f, 0xFFE4DDF2.toInt()).apply {
+                typeface = Typeface.MONOSPACE
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = bg(0xFF100B19.toInt(), 10)
+                setTextIsSelectable(true)
+            }
+            workCodeView = code
+            addView(ScrollView(this@MainActivity).apply { addView(code) }, lp(5))
+        }, lp(7))
+
+        body.addView(card().apply {
+            addView(tv("তৈরি হওয়া অ্যাপ / গেম / ওয়েবসাইট • LIVE PREVIEW", 13f, 0xFFBDA8FF.toInt(), true))
+            val status = tv("প্রজেক্টের Preview প্রস্তুত হচ্ছে…", 11f, MUT)
+            workPreviewStatus = status
+            addView(status, lp(3))
+            val host = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            workPreviewHost = host
+            addView(host, lp(5))
+            project?.let { updateLiveProjectViews(it, it.files.lastOrNull(), it.files.size, it.files.size) }
+        }, lp(7))
+
+        body.addView(card().apply {
+            addView(tv("LIVE ACTIVITY FEED", 13f, 0xFFBDA8FF.toInt(), true))
+            val feed = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            workFeedView = feed
+            if (workEvents.isEmpty()) feed.addView(tv("বাস্তব কাজের ইভেন্ট আসার অপেক্ষায়…", 12f, MUT))
+            workEvents.take(24).forEach { entry ->
+                feed.addView(tv("◈  $entry", 11f, MUT).apply {
+                    setPadding(dp(9), dp(7), dp(9), dp(7)); background = bg(CARD, 10)
+                }, lp(4))
+            }
+            addView(ScrollView(this@MainActivity).apply { addView(feed) }, lp(4))
+        }, lp(7))
+
+        val scroll = ScrollView(this).apply { isFillViewport = false; addView(body) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(tv("তুমি শুধু দেখো—কাজের নিয়ন্ত্রণ আলো নিজেই করছে। সংবেদনশীল কাজ হলে নিরাপত্তার অনুমতি চাইবে।", 11f, MUT), lp(8))
+        root.addView(tv("উপরের অংশে ALO-এর কাজ, নিচে বাস্তব Project Preview ও Source দেখা যাবে।", 10f, MUT), lp(5))
         return root
+    }
+
+    private fun updateLiveProjectViews(project: AloProjectEngine.Project, changedFile: File?, index: Int, total: Int) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            ui.post { updateLiveProjectViews(project, changedFile, index, total) }
+            return
+        }
+        val file = changedFile ?: project.files.lastOrNull()
+        if (file != null) {
+            val relative = file.relativeTo(project.root).invariantSeparatorsPath
+            workCodePathView?.text = "$relative • ফাইল $index/$total"
+            workCodeView?.text = try { AloProjectEngine.readFile(project, file) } catch (e: Exception) { "ফাইল পড়া যায়নি: ${e.message}" }
+        }
+        val html = AloProjectEngine.previewHtml(project)
+        workPreviewHost?.removeAllViews()
+        if (!html.isNullOrBlank()) {
+            workPreviewStatus?.text = "ওয়েব Preview • প্রকৃত project source থেকে রেন্ডার"
+            val web = android.webkit.WebView(this).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                setBackgroundColor(Color.WHITE)
+                loadDataWithBaseURL("https://alo.local/", html, "text/html", "UTF-8", null)
+            }
+            workPreviewWeb = web
+            workPreviewHost?.addView(web, LinearLayout.LayoutParams(-1, dp(300)))
+        } else {
+            workPreviewStatus?.text = if (project.kind == "android") "Android source তৈরি হচ্ছে • native runtime preview Build/Install-এর পরে যাচাই হবে" else "HTML Preview ফাইল এখনো তৈরি হয়নি"
+            val info = tv(
+                if (project.kind == "android") "এই Android project-এর আসল UI দেখতে APK Build করে Android runtime-এ চালাতে হবে। এখানে source ও Build অবস্থা লাইভ দেখানো হচ্ছে; স্থির mockup-কে আসল preview বলা হবে না।"
+                else "Preview দেখাতে project-এ index.html, preview/index.html অথবা www/index.html তৈরি করতে হবে।",
+                12f, MUT
+            )
+            info.setPadding(dp(10), dp(12), dp(10), dp(12))
+            workPreviewHost?.addView(info)
+        }
     }
 
     private fun setAvatarTalking(value: Boolean) {
@@ -1647,7 +1718,14 @@ $currentFiles
                 ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider-এ অনুরোধ পাঠানো হয়েছে; উত্তর আসা পর্যন্ত প্রকৃত শতাংশ দেখানো হবে না।", 20, true) }
                 val raw = ask(prompt, emptyList(), 6500)
                 ui.post { recordWork("Source যাচাই", "AI response এসেছে। JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55, false) }
-                val project = if (isUpdate) AloProjectEngine.update(this, existing!!, raw) else AloProjectEngine.create(this, title, preferredKind, raw)
+                val onFileWritten: (AloProjectEngine.Project, File, Int, Int) -> Unit = { partial, file, index, total ->
+                    ui.post {
+                        updateLiveProjectViews(partial, file, index, total)
+                        recordWork("লাইভ ফাইল লেখা", "${file.relativeTo(partial.root).invariantSeparatorsPath} • ${index}/${total}", null, true)
+                    }
+                }
+                val project = if (isUpdate) AloProjectEngine.update(this, existing!!, raw, onFileWritten)
+                    else AloProjectEngine.create(this, title, preferredKind, raw, onFileWritten)
                 val zip = AloProjectEngine.packageZip(project)
                 v7.updateJob(jobId, if (isUpdate) "source_updated" else "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
                 v7.recordTask("প্রজেক্ট কাজ: " + project.title, "source_ready", project.root.absolutePath)

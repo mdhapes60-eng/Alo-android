@@ -15,7 +15,7 @@ import java.util.zip.ZipOutputStream
 object AloProjectEngine {
     data class Project(val id: String, val title: String, val kind: String, val root: File, val files: List<File>)
 
-    fun create(context: Context, title: String, kind: String, response: String): Project {
+    fun create(context: Context, title: String, kind: String, response: String, onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
         val start = response.indexOf('{')
         val end = response.lastIndexOf('}')
         if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ project JSON পাওয়া যায়নি")
@@ -44,6 +44,8 @@ object AloProjectEngine {
                 target.parentFile?.mkdirs()
                 target.writeText(content, Charsets.UTF_8)
                 written.add(target)
+                val partial = Project(id, title.take(100), kind, base, written.toList())
+                onFileWritten?.invoke(partial, target, written.size, filesJson.length())
             }
             if (written.isEmpty()) throw IllegalArgumentException("কোনো source file তৈরি হয়নি")
             val safeTitle = title.take(100)
@@ -62,7 +64,7 @@ object AloProjectEngine {
     }
 
 
-    fun update(context: Context, project: Project, response: String): Project {
+    fun update(context: Context, project: Project, response: String, onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
         val start = response.indexOf('{')
         val end = response.lastIndexOf('}')
         if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ update JSON পাওয়া যায়নি")
@@ -85,6 +87,8 @@ object AloProjectEngine {
             if (total > 1_500_000L) throw IllegalArgumentException("আপডেটের পর source ১.৫ MB ছাড়াবে")
             target.parentFile?.mkdirs()
             target.writeText(content, Charsets.UTF_8)
+            val partialFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+            onFileWritten?.invoke(project.copy(files = partialFiles), target, i + 1, filesJson.length())
         }
         val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
         if (allFiles.isEmpty()) throw IllegalStateException("Update-এর পর কোনো source নেই")
@@ -124,11 +128,15 @@ object AloProjectEngine {
     }
 
     fun previewHtml(project: Project): String? {
-        val file = project.files.firstOrNull { it.name.equals("index.html", true) } ?: return null
+        val file = project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("index.html", true) }
+            ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("preview/index.html", true) }
+            ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("www/index.html", true) }
+            ?: return null
         var html = readFile(project, file)
-        val css = project.files.firstOrNull { it.name.equals("style.css", true) }?.let { readFile(project, it) }
+        val css = project.files.firstOrNull { it.name.equals("style.css", true) || it.name.equals("preview.css", true) }?.let { readFile(project, it) }
         val js = project.files.firstOrNull { it.name.equals("app.js", true) }
             ?: project.files.firstOrNull { it.name.equals("game.js", true) }
+            ?: project.files.firstOrNull { it.name.equals("preview.js", true) }
         if (!css.isNullOrBlank()) {
             html = html.replace(Regex("<link[^>]+href=[\"']style\\.css[\"'][^>]*>", RegexOption.IGNORE_CASE),
                 "<style>\n$css\n</style>")
