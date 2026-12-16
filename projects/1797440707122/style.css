@@ -1,0 +1,143 @@
+/* Reset & basic layout */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+body {
+    background: #f0f8ff;
+    color: #333;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 1rem;
+}
+header {
+    text-align: center;
+    margin-bottom: 1rem;
+}
+header h1 {
+    font-size: 2rem;
+    color: #0066cc;
+}
+.indicator {
+    margin-top: 0.5rem;
+    font-weight: 600;
+    color: #444;
+}
+
+/* Gameplay root */
+#game-root {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 420px;
+    gap: 1rem;
+}
+
+/* Board styling */
+#board-section {
+    width: 100%;
+    max-width: 400px;
+    margin: 0;
+}
+#board {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 4px;
+    background: #fff;
+    border: 4px solid #0066cc;
+    border-radius: 8px;
+    padding: 4px;
+}
+.cell {
+    background: #e6f2ff;
+    border-radius: 4px;
+    position: relative;
+    aspect-ratio: 1/1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 0.8rem;
+    color: #555;
+}
+.cell.finish {
+    background: #ffd700;
+    color: #000;
+}
+.token {
+    width: 70%;
+    height: 70%;
+    border-radius: 50%;
+    position: absolute;
+    top: 15%;
+    left: 15%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    pointer-events: none;
+}
+.token.p1 { background: #ff4d4d; }
+.token.p2 { background: #4d79ff; }
+
+/* Controls */
+#controls-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8rem;
+    width: 100%;
+    max-width: 400px;
+}
+.action-btn {
+    padding: 0.6rem 1.2rem;
+    font-size: 1rem;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.action-btn.large { font-size: 1.2rem; padding: 0.8rem 1.5rem; }
+.action-btn:hover { opacity: 0.9; }
+.action-btn.secondary { background: #777; color: #fff; }
+.action-btn { background: #0066cc; color: #fff; }
+.dice {
+    font-size: 1.5rem;
+    margin: 0.5rem 0;
+}
+
+/* Overlay */
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+.overlay-content {
+    background: #fff;
+    padding: 2rem;
+    border-radius: 8px;
+    text-align: center;
+    max-width: 90%;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+.hidden { display: none; }
+
+/* Responsive */
+@media (min-width: 600px) {
+    header h1 { font-size: 2.5rem; }
+    .action-btn { font-size: 1.1rem; }
+    .dice { font-size: 2rem; }
+}
