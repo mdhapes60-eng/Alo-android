@@ -26,6 +26,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
         setZOrderOnTop(false)
     }
     fun setTalking(value: Boolean) { avatarRenderer.talking = value }
+    fun setMood(value: String) { avatarRenderer.mood = value }
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         onResume()
@@ -37,6 +38,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
 
     private class Renderer(private val gender: String) : GLSurfaceView.Renderer {
         @Volatile var talking = false
+        @Volatile var mood = "বন্ধুত্ব"
         private var program = 0
         private var position = 0
         private var mvpHandle = 0
@@ -98,9 +100,16 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
             val time = SystemClock.uptimeMillis()
             val phase = time / 1000f
             val bob = sin(phase * 1.7f) * 0.025f
-            val gesture = if (talking) sin(phase * 6.5f) * 9f else sin(phase * 1.4f) * 2.5f
+            val moodGesture = when (mood) {
+                "হাসিখুশি", "উৎসাহী", "গেমার" -> sin(phase * 3.2f) * 5f
+                "অভিমানী" -> sin(phase * 1.8f) * 1.5f
+                "রাগী" -> sin(phase * 7f) * 2.2f
+                "ডেভেলপার", "পেশাদার", "শিক্ষক" -> sin(phase * 1.1f) * 1.2f
+                else -> sin(phase * 1.4f) * 2.5f
+            }
+            val gesture = if (talking) sin(phase * 6.5f) * 9f + moodGesture else moodGesture
             val blink = time % 4100L < 145L
-            val mouthOpen = if (talking) 0.035f + (sin(phase * 17f) + 1f) * 0.045f else 0.012f
+            val mouthOpen = if (talking) 0.035f + (sin(phase * 17f) + 1f) * 0.045f else if (mood == "হাসিখুশি") 0.025f else 0.012f
             drawGround()
             drawSphere(0f, 0.52f + bob, 0f, 0.38f, 0.55f, 0.22f, if (female) rgba(0.48f,0.22f,0.78f) else rgba(0.15f,0.38f,0.78f))
             drawSphere(0f, 0.02f + bob, 0f, 0.29f, 0.25f, 0.19f, if (female) rgba(0.36f,0.17f,0.62f) else rgba(0.12f,0.27f,0.58f))
@@ -123,7 +132,12 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
             drawSphere(0.29f, 1.66f + bob, -0.01f, 0.09f, if (female) 0.48f else 0.25f, 0.13f, hair())
             drawSphere(0f, 1.80f + bob, 0.25f, 0.30f, 0.12f, 0.13f, hair())
             // Brows, eyes, pupils, nose and mouth on the front-facing plane.
-            val eyeHeight = if (blink) 0.012f else 0.075f
+            val eyeHeight = if (blink) 0.012f else when (mood) {
+                "রাগী" -> 0.052f
+                "অভিমানী" -> 0.062f
+                "হাসিখুশি", "উৎসাহী" -> 0.088f
+                else -> 0.075f
+            }
             for (side in listOf(-1f, 1f)) {
                 drawSphere(side * 0.145f, 1.63f + bob, 0.292f, 0.085f, 0.018f, 0.025f, rgba(0.22f,0.12f,0.12f))
                 drawSphere(side * 0.145f, 1.55f + bob, 0.292f, 0.055f, eyeHeight, 0.035f, rgba(0.98f,0.96f,0.91f))
