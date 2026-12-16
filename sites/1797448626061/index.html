@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nickfinder – Stylish Name Generator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Nickfinder</h1>
+    <p class="tagline">Enter your name and discover stylish versions!</p>
+  </header>
+
+  <main class="container">
+    <section class="input-section">
+      <label for="name-input" class="sr-only">Your name</label>
+      <input type="text" id="name-input" placeholder="Enter your name" autocomplete="off">
+      <button id="generate-btn">Show Stylized Text</button>
+      <p id="error-msg" class="error" aria-live="polite"></p>
+    </section>
+
+    <section class="result-section hidden" aria-live="polite">
+      <h2>Stylish Variations</h2>
+      <div id="stylish-output" class="stylish-grid"></div>
+      <button id="reset-btn">Try Another Name</button>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Nickfinder – Demo by ALO</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
