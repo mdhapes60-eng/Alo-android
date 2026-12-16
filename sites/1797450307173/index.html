@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FB Name Generator</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header class="site-header">
+        <h1 class="logo">FB Name Generator</h1>
+        <nav class="nav">
+            <a href="#" class="nav-link active">হোম</a>
+            <a href="#" class="nav-link">বৈশিষ্ট্য</a>
+            <a href="#" class="nav-link">যোগাযোগ</a>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <section class="hero">
+            <h2 class="hero-title">আপনার ফেসবুকের নামকে রঙিন করুন!</h2>
+            <p class="hero-subtitle">একটি আকর্ষণীয় বাংলা ক্যাপশন ও ইমোজি যোগ করুন, যাতে আপনার পোস্টে মনোযোগ পায়।</p>
+            <button id="new-caption-btn" class="btn-primary">নতুন ক্যাপশন দেখুন</button>
+        </section>
+
+        <section id="dynamic-caption" class="caption-card" aria-live="polite">
+            <!-- JavaScript will inject a random Bangla caption with emoji here -->
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>© 2024 FB Name Generator – সব অধিকার সংরক্ষিত।</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
