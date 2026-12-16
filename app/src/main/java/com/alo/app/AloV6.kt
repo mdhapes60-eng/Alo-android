@@ -496,6 +496,7 @@ $logs
                 val actions = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
                 actions.addView(btn("📄 ফাইল") { showProjectFiles() }, LinearLayout.LayoutParams(0, -2, 1f))
                 actions.addView(btn("ZIP") { exportProjectZip() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+                actions.addView(btn("🕘 Versions") { projectVersionDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
                 if (project.kind == "android" || project.kind == "game") {
                     addView(btn("⚙ APK Build") { buildProjectApk() }, lp(6))
                     val savedApk = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "PROJECT-latest.apk")
@@ -557,6 +558,32 @@ $logs
         return root
     }
 
+    private fun projectVersionDialog() {
+        val project = AloProjectEngine.latest(this) ?: run { toast("Project পাওয়া যায়নি"); return }
+        val versions = AloProjectEngine.versionHistory(project)
+        if (versions.isEmpty()) { toast("এই Project-এর Version History নেই"); return }
+        val labels = versions.mapIndexed { index, version ->
+            val time = version.id.toLongOrNull()?.let {
+                SimpleDateFormat("dd MMM yyyy • HH:mm:ss", Locale("bn", "BD")).format(Date(it))
+            } ?: version.id
+            (if (index == 0) "Latest backup • " else "") + time
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Version History • ${project.title}")
+            .setItems(labels) { _, index ->
+                val selected = versions.getOrNull(index) ?: return@setItems
+                AlertDialog.Builder(this).setTitle("এই Version Restore করবে?")
+                    .setMessage("বর্তমান source-এর backup রেখে নির্বাচিত version ফিরিয়ে আনা হবে।")
+                    .setPositiveButton("Restore") { _, _ ->
+                        try {
+                            val restored = AloProjectEngine.restoreVersion(project, selected)
+                            updateLiveProjectViews(restored, restored.files.lastOrNull(), restored.files.size, restored.files.size)
+                            recordWork("Version Rollback", "Version ${selected.id} restore হয়েছে।", 100)
+                            toast("Project version restore হয়েছে")
+                        } catch (e: Exception) { toast("Version restore হয়নি: " + (e.message ?: "").take(150)) }
+                    }.setNegativeButton("বাতিল", null).show()
+            }.setNegativeButton("বন্ধ", null).show()
+    }
+
     private fun projectLibraryDialog() {
         val projects = AloProjectEngine.listProjects(this)
         if (projects.isEmpty()) {
@@ -605,6 +632,7 @@ $logs
                         if (updated.isBlank() || updated.toByteArray(Charsets.UTF_8).size > 1_500_000) {
                             throw IllegalArgumentException("File খালি বা ১.৫ MB-এর বেশি হতে পারবে না")
                         }
+                        AloProjectEngine.saveVersionSnapshot(project)
                         file.writeText(updated, Charsets.UTF_8)
                         val latest = AloProjectEngine.latest(this) ?: project
                         recordWork("Source file saved", file.relativeTo(project.root).invariantSeparatorsPath + " আপডেট হয়েছে।", 80)
