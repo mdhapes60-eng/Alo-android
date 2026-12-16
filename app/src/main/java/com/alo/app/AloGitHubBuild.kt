@@ -108,10 +108,10 @@ object AloGitHubBuild {
         val artifacts = listing.optJSONArray("artifacts") ?: throw Exception("Build artifact পাওয়া যায়নি")
         val available = (0 until artifacts.length()).mapNotNull { artifacts.optJSONObject(it) }
             .filter { !it.optBoolean("expired") }
-        val preferredNames = listOf("Alo-V8-Release", "Alo-APK-Debug", "Alo-APK")
-        val selected = preferredNames.firstNotNullOfOrNull { name ->
-            available.firstOrNull { it.optString("name") == name }
-        }
+        val selectedName = AloBuildArtifactSelector.preferredArtifactName(
+            available.map { it.optString("name") }.toSet()
+        )
+        val selected = available.firstOrNull { it.optString("name") == selectedName }
         val downloadUrl = selected?.optString("archive_download_url").orEmpty()
         if (downloadUrl.isBlank()) throw Exception("ALO APK artifact নেই বা মেয়াদ শেষ")
         val api = URL(downloadUrl).openConnection() as HttpURLConnection

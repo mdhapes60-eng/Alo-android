@@ -45,3 +45,15 @@ class AloCapabilityCatalogTest {
         assertTrue(text.contains("অ্যাপ নিজে Send করবে না"))
     }
 }
+
+class AloBuildArtifactSelectorTest {
+    @Test fun prefersSignedReleaseOverDebug() {
+        assertEquals("Alo-V8-Release", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK-Debug", "Alo-V8-Release")))
+    }
+
+    @Test fun fallsBackToDebugAndLegacyArtifacts() {
+        assertEquals("Alo-APK-Debug", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK-Debug")))
+        assertEquals("Alo-APK", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK")))
+        assertEquals(null, AloBuildArtifactSelector.preferredArtifactName(emptySet()))
+    }
+}
