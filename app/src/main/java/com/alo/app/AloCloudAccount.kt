@@ -15,6 +15,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Firebase email/password account and per-user Firestore conversation sync.
@@ -33,6 +34,8 @@ class AloCloudAccount(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("alo", Context.MODE_PRIVATE)
     private val http = OkHttpClient()
+    private val syncLock = Any()
+    private val syncRevision = AtomicLong(0L)
     private fun apiKey() = AloSecrets.get(context, "firebase_api_key")
     fun isConfigured(): Boolean = apiKey().isNotBlank() && prefs.getString("firebase_project_id", "").orEmpty().matches(Regex("[a-z0-9][a-z0-9-]{4,28}[a-z0-9]"))
     fun configure(key: String, projectId: String) {
@@ -106,8 +109,11 @@ class AloCloudAccount(private val context: Context) {
             Triple(role, text.take(3000), at)
         }
         val chunks = snapshot.chunked(40)
+        val revision = syncRevision.incrementAndGet()
         thread(name = "alo-cloud-chat-sync") {
-            try {
+            synchronized(syncLock) {
+                if (revision != syncRevision.get()) return@synchronized
+                try {
                 val user = currentUser() ?: return@thread
                 val project = prefs.getString("firebase_project_id", "").orEmpty()
                 val token = validIdToken()
@@ -130,8 +136,9 @@ class AloCloudAccount(private val context: Context) {
                     .put("updatedAt", JSONObject().put("timestampValue", now))), token)
                 prefs.edit().putLong("account_last_sync", System.currentTimeMillis())
                     .putBoolean("account_sync_pending", false).apply()
-            } catch (_: Exception) {
-                prefs.edit().putBoolean("account_sync_pending", true).apply()
+                } catch (_: Exception) {
+                    prefs.edit().putBoolean("account_sync_pending", true).apply()
+                }
             }
         }
     }
