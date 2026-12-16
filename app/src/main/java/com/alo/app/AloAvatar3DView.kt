@@ -25,7 +25,8 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
         renderMode = RENDERMODE_CONTINUOUSLY
         setZOrderOnTop(false)
     }
-    fun setTalking(value: Boolean) { avatarRenderer.talking = value }
+    fun setTalking(value: Boolean) { avatarRenderer.talking = value; if (value) avatarRenderer.listening = false }
+    fun setListening(value: Boolean) { avatarRenderer.listening = value }
     fun setMood(value: String) { avatarRenderer.mood = value }
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -38,6 +39,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
 
     private class Renderer(private val gender: String) : GLSurfaceView.Renderer {
         @Volatile var talking = false
+        @Volatile var listening = false
         @Volatile var mood = "বন্ধুত্ব"
         private var program = 0
         private var position = 0
@@ -107,7 +109,8 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
                 "ডেভেলপার", "পেশাদার", "শিক্ষক" -> sin(phase * 1.1f) * 1.2f
                 else -> sin(phase * 1.4f) * 2.5f
             }
-            val gesture = if (talking) sin(phase * 6.5f) * 9f + moodGesture else moodGesture
+            val listeningPulse = if (listening) sin(phase * 3.8f) * 4.5f else 0f
+            val gesture = if (talking) sin(phase * 6.5f) * 9f + moodGesture else moodGesture + listeningPulse
             val blink = time % 4100L < 145L
             val mouthOpen = if (talking) 0.035f + (sin(phase * 17f) + 1f) * 0.045f else if (mood == "হাসিখুশি") 0.025f else 0.012f
             drawGround()
@@ -136,7 +139,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
                 "রাগী" -> 0.052f
                 "অভিমানী" -> 0.062f
                 "হাসিখুশি", "উৎসাহী" -> 0.088f
-                else -> 0.075f
+                else -> if (listening) 0.092f else 0.075f
             }
             for (side in listOf(-1f, 1f)) {
                 drawSphere(side * 0.145f, 1.63f + bob, 0.292f, 0.085f, 0.018f, 0.025f, rgba(0.22f,0.12f,0.12f))
