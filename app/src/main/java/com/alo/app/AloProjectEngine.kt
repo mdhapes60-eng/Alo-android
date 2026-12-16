@@ -163,6 +163,127 @@ object AloProjectEngine {
             meta.optString("kind", "software"), dir, files)
     }
 
+    /**
+     * Wraps an HTML5 game in a real Android WebView project so it can be built as an installable APK.
+     * Existing native Gradle projects are left untouched.
+     */
+    fun ensureAndroidWrapper(project: Project): Project {
+        if (File(project.root, "settings.gradle.kts").exists() &&
+            File(project.root, "app/build.gradle.kts").exists()) return project
+        if (project.kind != "game") throw IllegalArgumentException("এই প্রজেক্টে Android Gradle structure নেই")
+        val selected = project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("index.html", true) }
+            ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("preview/index.html", true) }
+            ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("www/index.html", true) }
+            ?: throw IllegalStateException("Playable game index.html পাওয়া যায়নি")
+        val selectedPath = selected.relativeTo(project.root).invariantSeparatorsPath
+        val stripPrefix = when {
+            selectedPath.startsWith("preview/") -> "preview/"
+            selectedPath.startsWith("www/") -> "www/"
+            else -> ""
+        }
+        val webRoot = File(project.root, "app/src/main/assets/www")
+        if (!webRoot.exists() && !webRoot.mkdirs()) throw IllegalStateException("Game assets folder তৈরি হয়নি")
+        project.files.forEach { source ->
+            val original = source.relativeTo(project.root).invariantSeparatorsPath
+            if (original == "alo-project.json" || original.startsWith("app/")) return@forEach
+            val relative = if (stripPrefix.isNotBlank() && original.startsWith(stripPrefix)) original.removePrefix(stripPrefix) else original
+            if (relative.isBlank() || relative.startsWith("/") || relative.split("/").any { it == ".." }) return@forEach
+            val target = File(webRoot, relative).canonicalFile
+            if (!target.path.startsWith(webRoot.canonicalPath + File.separator)) throw SecurityException("Game asset path নিরাপদ নয়")
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = true)
+        }
+        val entry = File(webRoot, "index.html")
+        if (!entry.exists() || entry.length() < 100L) {
+            selected.copyTo(entry, overwrite = true)
+        }
+        val packageName = "com.alo.generated.p" + project.id.filter { it.isDigit() }
+        fun write(relative: String, content: String) {
+            val target = File(project.root, relative)
+            target.parentFile?.mkdirs()
+            target.writeText(content, Charsets.UTF_8)
+        }
+        write("settings.gradle.kts", """
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = "ALOGame"
+include(":app")
+""".trimIndent())
+        write("build.gradle.kts", """
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+""".trimIndent())
+        write("app/build.gradle.kts", """
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+android {
+    namespace = "$packageName"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "$packageName"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+""".trimIndent())
+        write("app/src/main/AndroidManifest.xml", """
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:label="ALO Game" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""".trimIndent())
+        write("app/src/main/java/${packageName.replace('.', '/')}/MainActivity.kt", """
+package $packageName
+
+import android.app.Activity
+import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+
+class MainActivity : Activity() {
+    private lateinit var game: WebView
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        game = WebView(this)
+        game.settings.javaScriptEnabled = true
+        game.settings.domStorageEnabled = true
+        game.settings.allowFileAccess = true
+        game.settings.allowContentAccess = true
+        game.webViewClient = WebViewClient()
+        setContentView(game)
+        game.loadUrl("file:///android_asset/www/index.html")
+    }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::game.isInitialized && game.canGoBack()) game.goBack() else super.onBackPressed()
+    }
+}
+""".trimIndent())
+        val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+        val meta = try { JSONObject(File(project.root, "alo-project.json").readText()) } catch (_: Exception) {
+            JSONObject().put("id", project.id).put("title", project.title).put("kind", project.kind)
+        }
+        meta.put("android_wrapper", "webview").put("status", "android_wrapper_ready")
+            .put("file_count", allFiles.size).put("updated_at", System.currentTimeMillis())
+        File(project.root, "alo-project.json").writeText(meta.toString(2), Charsets.UTF_8)
+        return project.copy(files = allFiles)
+    }
+
     fun packageZip(project: Project): File {
         val zip = File(project.root.parentFile, project.id + ".zip")
         ZipOutputStream(FileOutputStream(zip)).use { out ->
