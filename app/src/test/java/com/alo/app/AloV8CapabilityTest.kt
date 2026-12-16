@@ -51,9 +51,9 @@ class AloBuildArtifactSelectorTest {
         assertEquals("Alo-V8-Release", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK-Debug", "Alo-V8-Release")))
     }
 
-    @Test fun fallsBackToDebugAndLegacyArtifacts() {
-        assertEquals("Alo-APK-Debug", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK-Debug")))
-        assertEquals("Alo-APK", AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK")))
+    @Test fun refusesDebugAndLegacyArtifactsWithoutStableSigning() {
+        assertEquals(null, AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK-Debug")))
+        assertEquals(null, AloBuildArtifactSelector.preferredArtifactName(setOf("Alo-APK")))
         assertEquals(null, AloBuildArtifactSelector.preferredArtifactName(emptySet()))
     }
 }

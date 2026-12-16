@@ -1,9 +1,7 @@
 package com.alo.app
 
-/** Chooses a signed release when present, otherwise the current debug artifact or legacy name. */
+/** ALO app downloads only a persistently signed release; never install a CI debug fallback. */
 object AloBuildArtifactSelector {
-    private val preferredNames = listOf("Alo-V8-Release", "Alo-APK-Debug", "Alo-APK")
-
     fun preferredArtifactName(availableNames: Set<String>): String? =
-        preferredNames.firstOrNull { it in availableNames }
+        "Alo-V8-Release".takeIf { it in availableNames }
 }
