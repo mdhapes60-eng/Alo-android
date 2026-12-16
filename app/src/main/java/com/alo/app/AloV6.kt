@@ -1346,11 +1346,40 @@ $logs
         throw Exception(errs.toString())
     }
 
+    private fun isProjectCreationRequest(text: String): Boolean {
+        val hasCreate = Regex("(বানাও|তৈরি কর|তৈরি করে|বিল্ড কর|নির্মাণ কর|make|build|create|develop|কোড কর|কোড লিখ)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val hasType = Regex("(অ্যাপ|এপ|android|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|ওয়েবসাইট|ওয়েবসাইট|website|web site|game|গেম|software|সফটওয়্যার|সফটওয়্যার|counter|কাউন্টার)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        return hasCreate && hasType
+    }
+
+    private fun isStudioOpenRequest(text: String): Boolean {
+        val hasStudio = Regex("(studio|study|স্টুডিও|স্টাডিও|কাজের ঘর)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val hasOpen = Regex("(খোলো|খুলে|দেখাও|দেখতে চাই|open|show|khol|kholo|dekhao|dekhte)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        return hasStudio && hasOpen
+    }
+
     private fun send(text: String) {
         val t = text.trim(); if (t.isEmpty() || busy) return
         busy = true; input?.setText("")
-        val taskId = v7.addJob(t)
         addMsg("user", t); bubble("user", t)
+        if (isStudioOpenRequest(t)) {
+            val project = AloProjectEngine.latest(this)
+            val title = project?.title ?: "ALO Work Studio"
+            openWorkStudio(title, if (project == null) "স্টুডিও খোলা হয়েছে" else "বিদ্যমান প্রজেক্ট", if (project == null) "এখনো কোনো source project নেই। নতুন অ্যাপ, গেম বা ওয়েবসাইট তৈরির অনুরোধ দাও।" else "${project.files.size}টি source file পাওয়া গেছে; Code ও Preview লোড হচ্ছে।")
+            if (project != null) updateLiveProjectViews(project, project.files.lastOrNull(), project.files.size, project.files.size)
+            addMsg("model", "হ্যাঁ, স্টুডিও খুলে দিয়েছি। এখানে প্রজেক্টের কাজ, কোড ও Preview দেখতে পারবে।")
+            saveChat(); busy = false
+            return
+        }
+        if (isProjectCreationRequest(t)) {
+            val taskId = v7.addJob(t, "project_execution")
+            addMsg("model", "ঠিক আছে—স্টুডিও খুলে কাজ শুরু করছি।")
+            openWorkStudio(t.take(90), "প্রজেক্ট শুরু", "তোমার অনুরোধ থেকে সরাসরি source generation শুরু হচ্ছে।")
+            saveChat(); busy = false
+            executeProjectRequest(t, if (Regex("(game|গেম)", RegexOption.IGNORE_CASE).containsMatchIn(t)) "game" else "software")
+            return
+        }
+        val taskId = v7.addJob(t)
         val el = bubble("model", "…")
         thread {
             val out = try { ask() } catch (e: Exception) { "__ERR__" + (e.message ?: "") }
@@ -1939,6 +1968,12 @@ $currentFiles
                     "game_next" -> {
                         val project = universalAgent.advanceGameProject(b)
                         recordWork("গেম Workflow আপডেট", if (project == null) "আগে গেমের ধারণা দিয়ে শুরু করো।" else universalAgent.gameProjectSummary())
+                    }
+                    "studio" -> {
+                        val project = AloProjectEngine.latest(this)
+                        openWorkStudio(project?.title ?: "ALO Work Studio", "স্টুডিও খোলা হয়েছে",
+                            if (project == null) "এখনো কোনো source project নেই।" else "${project.files.size}টি source file পাওয়া গেছে।")
+                        if (project != null) updateLiveProjectViews(project, project.files.lastOrNull(), project.files.size, project.files.size)
                     }
                     "diag" -> recordWork("ফোন পরীক্ষা", v7.diagnostics() + "\n" + v7.deviceStatus())
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
