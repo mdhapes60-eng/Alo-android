@@ -61,8 +61,7 @@ object AloQualityInspector {
         else issues.add("placeholder/TODO থাকতে পারে: " + placeholderFiles.take(4).joinToString { it.name })
 
         val score = ((checks.size * 100) / (checks.size + issues.size).coerceAtLeast(1)).coerceIn(0, 100)
-        val requiredFailure = issues.any { it.startsWith("প্রয়োজনীয়") || it.contains("নেই") || it.contains("খালি") || it.contains("অসুরক্ষিত") }
-        return Report(score, issues.isEmpty() || !requiredFailure, checks, issues)
+        return Report(score, issues.isEmpty(), checks, issues)
     }
 
     private fun inspectWeb(file: File?, checks: MutableList<String>, issues: MutableList<String>, label: String) {
