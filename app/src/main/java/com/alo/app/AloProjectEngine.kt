@@ -80,6 +80,7 @@ object AloProjectEngine {
                 JSONObject().put("id", id).put("title", safeTitle).put("kind", actualKind)
                     .put("created_at", System.currentTimeMillis()).put("file_count", written.size)
                     .put("status", "source_created").toString(2), Charsets.UTF_8)
+            context.getSharedPreferences("alo", Context.MODE_PRIVATE).edit().putString("active_project_id", id).apply()
             return Project(id, safeTitle, actualKind, base, written)
         } catch (e: Exception) {
             base.deleteRecursively()
@@ -153,14 +154,24 @@ object AloProjectEngine {
         return if (normalized in setOf("website", "android", "game", "software")) normalized else fallback
     }
 
-    fun latest(context: Context): Project? {
+    fun listProjects(context: Context): List<Project> {
         val parent = File(context.filesDir, "alo_projects")
-        val dir = parent.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
-            ?.maxByOrNull { it.name.toLongOrNull() ?: 0L } ?: return null
-        val meta = try { JSONObject(File(dir, "alo-project.json").readText()) } catch (_: Exception) { return null }
-        val files = dir.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
-        return Project(meta.optString("id", dir.name), meta.optString("title", "প্রজেক্ট"),
-            meta.optString("kind", "software"), dir, files)
+        return parent.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.mapNotNull { dir ->
+                try {
+                    val meta = JSONObject(File(dir, "alo-project.json").readText())
+                    val files = dir.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+                    Project(meta.optString("id", dir.name), meta.optString("title", "প্রজেক্ট"),
+                        meta.optString("kind", "software"), dir, files)
+                } catch (_: Exception) { null }
+            }?.sortedByDescending { it.id.toLongOrNull() ?: 0L } ?: emptyList()
+    }
+
+    fun latest(context: Context): Project? {
+        val projects = listProjects(context)
+        if (projects.isEmpty()) return null
+        val activeId = context.getSharedPreferences("alo", Context.MODE_PRIVATE).getString("active_project_id", null)
+        return projects.firstOrNull { it.id == activeId } ?: projects.first()
     }
 
     /**
