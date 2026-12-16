@@ -73,3 +73,11 @@ class AloActionSafetyTest {
         assertFalse(AloActionSafety.requiresConfirmation("Next", "Choose a language"))
     }
 }
+
+class AloOwnerAccessTest {
+    @Test fun ownerRequiresMatchingVerifiedEmail() {
+        assertTrue(AloCloudAccount.User("uid-1", AloCloudAccount.ADMIN_EMAIL, true).isAdmin)
+        assertFalse(AloCloudAccount.User("uid-2", AloCloudAccount.ADMIN_EMAIL, false).isAdmin)
+        assertFalse(AloCloudAccount.User("uid-3", "someone@example.com", true).isAdmin)
+    }
+}
