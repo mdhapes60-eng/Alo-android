@@ -157,7 +157,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else "স্বাগতম! 💜 ALO তোমার জন্য প্রস্তুত।"
                 addMsg("model", welcome)
                 if (chat.isEmpty()) saveChat()
-                restoreCloudConversation()
             } else show("auth")
         }, 2600)
         val routineTask = intent.getStringExtra("alo_routine_task")
@@ -761,10 +760,10 @@ $logs
                 catch (e: Exception) { ui.post { toast(e.message ?: "Reset email পাঠানো যায়নি") } }
             }
         }
-        val setup = btn("Cloud Account প্রথমবার সেটআপ", CARD) { accountSetupDialog() }
+        val setup = btn("Gmail Login প্রথমবার সেটআপ", CARD) { accountSetupDialog() }
         val configured = cloudAccount.isConfigured()
         if (!configured) {
-            subtitle.text = "অ্যাকাউন্ট চালু করতে একবার Cloud Account সেটআপ প্রয়োজন।"
+            subtitle.text = "Gmail login চালু করতে একবার Authentication API Key সেটআপ প্রয়োজন।"
             login.isEnabled = false
             signup.isEnabled = false
             login.alpha = 0.45f
@@ -772,7 +771,7 @@ $logs
         }
         val items = mutableListOf<View>(title, subtitle, email, password, login, signup, reset)
         if (!configured) items.add(setup)
-        items.add(tv("তোমার কথোপকথন account অনুযায়ী Cloud-এ সংরক্ষিত হবে।", 12f, MUT))
+        items.add(tv("তোমার কথোপকথন শুধু এই ফোনে সংরক্ষিত হবে। অ্যাপের ডেটা মুছলে বা আনইনস্টল করলে ব্যাকআপ ছাড়া হারাতে পারে।", 12f, MUT))
         return page(*items.toTypedArray())
     }
 
@@ -852,7 +851,7 @@ $logs
 
     private fun confirmClearChat() {
         AlertDialog.Builder(this).setTitle("সব কথোপকথন মুছবে?")
-            .setMessage("এতে এই account-এর local ও Cloud Memory থেকে সংরক্ষিত কথোপকথন মুছে যাবে। নিশ্চিত না হলে Cancel করো।")
+            .setMessage("এতে এই ফোনে সংরক্ষিত কথোপকথন মুছে যাবে। নিশ্চিত না হলে Cancel করো।")
             .setPositiveButton("হ্যাঁ, মুছে ফেলো") { _, _ ->
                 chat.clear()
                 ctx = 0
@@ -877,10 +876,10 @@ $logs
         val gk = p.getString("key", "") ?: ""
         val qk = p.getString("groq", "") ?: ""
         val views = mutableListOf<View>(tv("⚙️ সেটিংস", 24f, TX, true),
-            row("Gmail Account & Cloud Memory",
+            row("Gmail Login & Local Chat",
                 cloudAccount.currentUser()?.let { "${it.email} • " + if (it.emailVerified) "Verified" else "ইমেইল যাচাই বাকি" }
                     ?: if (cloudAccount.isConfigured()) "Login / নতুন account তৈরি করো" else "একবার Firebase Cloud Setup প্রয়োজন") { accountDialog() },
-            row("Firebase Cloud Setup", "Web API Key / Project ID পরিবর্তন বা ঠিক করো") { accountSetupDialog() },
+            row("Gmail Login Setup", "Authentication API Key সেটআপ; Firestore/Cloud Chat প্রয়োজন নেই") { accountSetupDialog() },
             row("তোমার নাম", p.getString("name", "") ?: "দাও") { textDialog("তোমার নাম", "name", false) },
             row("Admin Owner Verification", if (cloudAccount.isAdmin()) "✅ Verified Admin: ${AloCloudAccount.ADMIN_EMAIL}" else "শুধু verified owner Gmail দিয়ে Admin login") { accountDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
@@ -907,7 +906,7 @@ $logs
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
             row("আলোর মুড", p.getString("mood", "রোমান্টিক") ?: "") { moodDialog() },
             row("স্মৃতি", "${(memList() + v7.memories()).distinct().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
-            row("সব চ্যাট মুছুন", "হিস্ট্রি ও Cloud Memory") { confirmClearChat() },
+            row("সব চ্যাট মুছুন", "এই ফোনের স্থানীয় কথোপকথন") { confirmClearChat() },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
         if (cloudAccount.isAdmin()) views.add(row("👑 Admin Dashboard", "শুধু verified owner account-এর জন্য") { show("admin") })
         return page(*views.toTypedArray())
@@ -1288,12 +1287,11 @@ $logs
             setText(AloSecrets.get(this@MainActivity, "firebase_api_key"))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        val projectId = EditText(this).apply { hint = "Firebase Project ID"; setText(p.getString("firebase_project_id", "") ?: "") }
-        box.addView(tv("Firebase Console থেকে Web API Key ও Project ID নাও। Firestore Database এবং Email/Password Authentication চালু থাকতে হবে।", 12f, MUT))
-        box.addView(apiKey, lp(8)); box.addView(projectId, lp(8))
-        AlertDialog.Builder(this).setTitle("ALO Cloud Account Setup").setView(box)
+        box.addView(tv("Firebase Authentication-এর Web API Key ব্যবহার হয়। Firestore Database প্রয়োজন নেই; চ্যাট শুধু ফোনে থাকবে।", 12f, MUT))
+        box.addView(apiKey, lp(8))
+        AlertDialog.Builder(this).setTitle("ALO Gmail Login Setup").setView(box)
             .setPositiveButton("সেভ ও এগিয়ে যাও") { _, _ ->
-                try { cloudAccount.configure(apiKey.text.toString(), projectId.text.toString()); accountCredentialsDialog() }
+                try { cloudAccount.configure(apiKey.text.toString()); accountCredentialsDialog() }
                 catch (e: Exception) { toast(e.message ?: "Setup সেভ হয়নি") }
             }.setNeutralButton("Firebase Console") { _, _ ->
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.firebase.google.com/")))
@@ -1307,8 +1305,9 @@ $logs
         val dialog = AlertDialog.Builder(this).setTitle("ALO Account")
             .setMessage("Account: ${user.email}\nEmail verified: ${if (user.emailVerified) "হ্যাঁ" else "না"}\nRole: ${if (user.isAdmin) "ADMIN" else "USER"}")
         if (user.emailVerified) {
-            dialog.setPositiveButton("Cloud Memory Sync") { _, _ -> restoreCloudConversation() }
-                .setNeutralButton("Logout") { _, _ -> cloudAccount.signOut(); chat.clear(); loadChat(); toast("Logout হয়েছে"); show("settings") }
+            dialog.setPositiveButton("Local Chat Storage") { _, _ ->
+                showV7Message("Local Chat Storage", "তোমার কথোপকথন এই ফোনের অভ্যন্তরীণ স্টোরেজে রাখা হয়। অ্যাপের ডেটা মুছলে বা আনইনস্টল করলে ব্যাকআপ ছাড়া তা হারাতে পারে।")
+            }.setNeutralButton("Logout") { _, _ -> cloudAccount.signOut(); chat.clear(); loadChat(); toast("Logout হয়েছে"); show("settings") }
         } else {
             dialog.setPositiveButton("ইমেইল যাচাই করেছি") { _, _ ->
                 thread {
@@ -1320,7 +1319,7 @@ $logs
                                     val welcome = "স্বাগতম, Admin! 💜 তোমার verified owner account সক্রিয় হয়েছে।"
                                     addMsg("model", welcome); show("chat"); bubble("model", welcome)
                                 } else toast("Email verification সফল")
-                                restoreCloudConversation(); show("settings")
+                                show("settings")
                             } else toast("Gmail verification link আগে খুলে নাও")
                         }
                     } catch (e: Exception) { ui.post { toast(e.message ?: "Verification check ব্যর্থ") } }
@@ -1377,55 +1376,42 @@ $logs
                     addMsg("model", welcome)
                     show("home")
                     speak(welcome)
-                    if (user.emailVerified) restoreCloudConversation() else toast("Gmail verification প্রয়োজন")
+                    if (user.emailVerified) toast("Gmail login সফল। চ্যাট এই ফোনে সংরক্ষিত হবে।") else toast("Gmail verification প্রয়োজন")
                 }
             } catch (e: Exception) { ui.post { toast("Account কাজ করেনি: " + (e.message ?: "অজানা ত্রুটি").take(180)) } }
         }
     }
 
-    private fun restoreCloudConversation() {
-        if (cloudAccount.currentUser()?.emailVerified != true) { toast("Cloud Memory Sync-এর আগে Email verify করো"); return }
-        thread(name = "alo-cloud-chat-restore") {
-            try {
-                val remote = cloudAccount.downloadConversation()
-                ui.post {
-                    if (remote.isNotEmpty()) {
-                        val merged = (chat.map { Triple(it.r, it.t, it.at) } + remote)
-                            .distinctBy { "${it.first}|${it.second}|${it.third}" }.sortedBy { it.third }.takeLast(1000)
-                        chat.clear(); merged.forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
-                        ctx = chat.size; saveChat()
-                        if (currentScreen == "chat") show("chat")
-                        toast("Cloud conversation restore হয়েছে")
-                    } else {
-                        cloudAccount.syncConversation(chat.map { Triple(it.r, it.t, it.at) })
-                        toast("আগের Cloud conversation নেই; বর্তমান কথোপকথন sync করা হচ্ছে")
-                    }
-                }
-            } catch (e: Exception) { ui.post { toast("Cloud Memory আনা যায়নি: " + (e.message ?: "Firestore setup পরীক্ষা করো").take(150)) } }
-        }
-    }
-
     private fun adminDashboardView(): View {
         val user = cloudAccount.currentUser() ?: return page(tv("Admin account পাওয়া যায়নি", 16f, TX))
-        val lastSync = p.getLong("account_last_sync", 0L)
-        val syncText = if (lastSync > 0L) SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("bn", "BD")).format(Date(lastSync)) else "এখনো sync হয়নি"
         return page(
             tv("👑 ALO ADMIN CONTROL", 23f, TX, true),
             tv("স্বাগতম, Admin! 💜", 20f, 0xFFBDA8FF.toInt(), true),
             tv("Verified owner: ${user.email}", 13f, MUT),
             card().apply {
                 addView(tv("Admin Security", 16f, TX, true))
-                addView(tv("এই Dashboard কেবল Firebase-verified owner email-এ দেখানো হয়। Firestore rules-এও একই admin email যাচাই করা হয়।", 12f, MUT))
+                addView(tv("Owner access Firebase Authentication-এর verified Gmail দিয়ে যাচাই করা হয়। স্থানীয় UI gate একা server-side security-এর বিকল্প নয়।", 12f, MUT))
             },
             card().apply {
-                addView(tv("Cloud Memory", 16f, TX, true))
-                addView(tv("সর্বশেষ সফল Sync: $syncText", 12f, MUT))
-                addView(btn("☁ Cloud Memory Sync") { restoreCloudConversation() }, lp(8))
+                addView(tv("📱 Local Data Manager", 16f, TX, true))
+                addView(tv("এই ডিভাইসে সংরক্ষিত কথোপকথন: ${chat.size}টি। Cloud chat sync বন্ধ; ডেটা এই ফোনেই থাকে।", 12f, MUT))
+                addView(btn("Local Storage তথ্য", CARD) {
+                    showV7Message("Local Data Manager", "সংরক্ষিত কথোপকথন: ${chat.size}টি\nচ্যাট স্টোরেজ: app-private storage\nঅ্যাপ আনইনস্টল বা ডেটা মুছলে স্থানীয় চ্যাট হারাতে পারে।")
+                }, lp(8))
             },
-            btn("🛠 Creator Studio", CARD) { show("studio") },
-            btn("🤖 All-Agent Control Center", CARD) { show("v7") },
-            btn("⚙️ Settings", CARD) { show("settings") },
-            btn("📦 ALO APK Build", CARD) { startGitHubBuild() }
+            card().apply {
+                addView(tv("🛠 Build & Creator Manager", 16f, TX, true))
+                addView(tv("Creator Studio, All-Agent Control Center এবং APK build এক জায়গায়।", 12f, MUT))
+                addView(btn("Creator Studio", CARD) { show("studio") }, lp(8))
+                addView(btn("All-Agent Control Center", CARD) { show("v7") }, lp(6))
+                addView(btn("APK Build শুরু", CARD) { startGitHubBuild() }, lp(6))
+            },
+            card().apply {
+                addView(tv("🩺 System Monitor", 16f, TX, true))
+                addView(tv("ডিভাইস, অনুমতি, AI provider ও কাজের ইতিহাস পরীক্ষা করো।", 12f, MUT))
+                addView(btn("ডায়াগনস্টিক রিপোর্ট", CARD) { showV7Message("ALO System Monitor", v7.diagnostics() + "\n\n" + v7.report()) }, lp(8))
+            },
+            btn("⚙️ Settings", CARD) { show("settings") }
         )
     }
 
@@ -1448,7 +1434,7 @@ $logs
         addMsg("model", start)
         bubble("model", start)
         speak(start)
-        AloGitHubBuild.start(this, "feature/alo-v9-ultimate-upgrade", onProgress = { stage ->
+        AloGitHubBuild.start(this, "alo-v8-local-memory-live-studio", onProgress = { stage ->
             ui.post { recordWork("Build অগ্রগতি", stage, 45) }
         }) { result ->
             ui.post {
@@ -1580,7 +1566,7 @@ $logs
         p.edit().putString("chat_$profile", recent.toString()).apply()
         if (profile == "guest") p.edit().putString("chat", recent.toString()).apply()
         conversationVault().save(snapshot)
-        if (profile != "guest") cloudAccount.syncConversation(snapshot)
+        // Conversation history is intentionally stored only on this device.
     }
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 

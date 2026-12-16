@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 /** Uploads a generated Android project to an isolated branch and builds its APK with Actions. */
 object AloProjectBuild {
     private const val API = "https://api.github.com/repos/mdhapes60-eng/Alo-android"
-    private const val BASE_BRANCH = "feature/alo-autonomous-studio-avatar"
+    private const val BASE_BRANCH = "alo-v8-local-memory-live-studio"
     private const val WORKFLOW = "main.yml"
 
     fun start(context: Context, project: AloProjectEngine.Project,
