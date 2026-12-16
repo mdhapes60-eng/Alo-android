@@ -1,0 +1,1 @@
+html, body {\n  margin: 0;\n  padding: 0;\n  height: 100%;\n  background: #222;\n  color: #fff;\n  font-family: Arial, sans-serif;\n}\ncanvas {\n  display: block;\n  width: 100%;\n  height: 100%;\n  background: #333;\n}\nbutton {\n  font-size: 1rem;\n  padding: 0.5rem 1rem;\n}
