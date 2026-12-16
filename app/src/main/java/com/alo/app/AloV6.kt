@@ -463,7 +463,7 @@ $logs
         val html = AloProjectEngine.previewHtml(project)
         workPreviewHost?.removeAllViews()
         if (!html.isNullOrBlank()) {
-            workPreviewStatus?.text = "ওয়েব Preview • প্রকৃত project source থেকে রেন্ডার"
+            workPreviewStatus?.text = when (project.kind) { "android" -> "ইন্টারঅ্যাক্টিভ Visual Mirror • একই project-এর preview/index.html; এটি native Android runtime নয়"; "game" -> "Playable Game Preview • প্রকৃত HTML5 Canvas game source"; else -> "ওয়েব Preview • প্রকৃত project source থেকে রেন্ডার" }
             val web = android.webkit.WebView(this).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
