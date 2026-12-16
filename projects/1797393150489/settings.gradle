@@ -1,0 +1,2 @@
+rootProject.name = "Alo-android"
+include(":app")
