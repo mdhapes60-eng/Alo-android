@@ -2200,6 +2200,7 @@ $logs
         val name = p.getString("name", "") ?: ""
         val log = mutableListOf<String>()
         var taskConfirmedComplete = false
+        var taskAwaitingUser = false
         thread {
             try {
                 val jobId = v7.addJob(task)
@@ -2226,7 +2227,7 @@ $logs
                             ui.post { speak(arg) }
                             agentOn = false
                         }
-                        "ASK" -> { recordWork("তোমার সিদ্ধান্তের অপেক্ষা", arg); ui.post { addMsg("model", arg); if (currentScreen != "work") bubble("model", arg); speak(arg) }; agentOn = false }
+                        "ASK" -> { taskAwaitingUser = true; recordWork("তোমার সিদ্ধান্তের অপেক্ষা", arg); ui.post { addMsg("model", arg); if (currentScreen != "work") bubble("model", arg); speak(arg) }; agentOn = false }
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
                             agentSay("▶ $desc")
@@ -2285,12 +2286,13 @@ $logs
                 if (agentOn) agentSay("অনেক ধাপ হয়ে গেছে, এখানে থামলাম। দরকার হলে আবার বলো।")
                 val finalStatus = when {
                     taskConfirmedComplete -> "done"
+                    taskAwaitingUser -> "awaiting_user"
                     agentOn -> "paused"
                     else -> "stopped_or_unverified"
                 }
                 v7.updateJob(jobId, finalStatus, log.joinToString("; ").take(500))
                 v7.recordTask(task, finalStatus, log.joinToString("; ").take(500))
-                if (!taskConfirmedComplete && !agentOn) {
+                if (!taskConfirmedComplete && !agentOn && !taskAwaitingUser) {
                     recordWork("কাজ থেমেছে — সম্পন্ন নিশ্চিত নয়", "কাজটি থামানো হয়েছে বা ফলাফল যাচাই হয়নি। সফল হয়েছে বলে ধরা হয়নি।")
                 }
             } catch (e: Exception) {
