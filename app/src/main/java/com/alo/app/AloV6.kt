@@ -22,7 +22,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.telephony.SmsManager
 import android.view.Gravity
 import android.view.View
 import android.util.Base64
@@ -140,7 +139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         v7 = AloV7Core(this)
         universalAgent = AloUniversalAgent(this)
         tts = TextToSpeech(this, this)
-        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.SEND_SMS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"), 1)
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS, "android.permission.POST_NOTIFICATIONS"), 1)
         loadChat()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG); setPadding(0, dp(28), 0, 0) }
         content = FrameLayout(this)
