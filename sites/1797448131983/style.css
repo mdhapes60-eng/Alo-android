@@ -1,0 +1,54 @@
+/* Reset & basic typography */
+* { margin:0; padding:0; box-sizing:border-box; }
+html { font-size: 16px; }
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height:1.6; color:#333; background:#f9f9f9; }
+
+/* Layout helpers */
+.container { width:90%; max-width:1200px; margin:auto; }
+
+/* Header */
+.site-header { background:#0044cc; color:#fff; padding:1rem 0; }
+.site-header h1 { text-align:center; font-size:2rem; margin-bottom:0.5rem; }
+.site-header nav ul { display:flex; justify-content:center; list-style:none; gap:1.5rem; }
+.site-header nav a { color:#fff; text-decoration:none; font-weight:500; }
+.site-header nav a:hover { text-decoration:underline; }
+
+/* Hero */
+.hero-section { background:linear-gradient(135deg, #007bff, #0056b3); color:#fff; padding:4rem 1rem; text-align:center; }
+.hero-section h2 { font-size:2.5rem; margin-bottom:1rem; }
+.hero-section p { font-size:1.2rem; margin-bottom:2rem; }
+.btn-primary { background:#ffcc00; color:#333; padding:0.75rem 1.5rem; border:none; border-radius:4px; cursor:pointer; text-decoration:none; font-weight:600; }
+.btn-primary:hover { background:#ffdb4d; }
+
+/* Generator */
+.generator-section { padding:2rem 1rem; background:#fff; }
+.generator-section h2 { text-align:center; margin-bottom:1.5rem; }
+form { display:grid; gap:1rem; max-width:600px; margin:auto; }
+.form-group { display:flex; flex-direction:column; }
+.form-group label { margin-bottom:0.5rem; font-weight:600; }
+.form-group input[type="text"],
+.form-group select,
+.form-group input[type="range"],
+.form-group input[type="color"] { padding:0.5rem; border:1px solid #ccc; border-radius:4px; font-size:1rem; }
+.form-group input[type="range"] { width:100%; }
+.error { color:#d00; font-size:0.9rem; margin-top:0.25rem; }
+.form-actions { display:flex; gap:1rem; justify-content:center; margin-top:1rem; }
+.btn-secondary { background:#6c757d; color:#fff; padding:0.75rem 1.5rem; border:none; border-radius:4px; cursor:pointer; }
+.btn-secondary:disabled { opacity:0.5; cursor:not-allowed; }
+
+.preview-container { margin-top:2rem; display:flex; justify-content:center; }
+#bannerCanvas { border:2px solid #ddd; border-radius:8px; background:#fff; }
+
+/* About */
+.about-section { background:#f1f1f1; padding:2rem 1rem; text-align:center; }
+.about-section h2 { margin-bottom:1rem; }
+
+/* Footer */
+.site-footer { background:#222; color:#ccc; text-align:center; padding:1rem 0; font-size:0.9rem; }
+
+/* Responsive */
+@media (max-width:768px) {
+  .hero-section h2 { font-size:2rem; }
+  .hero-section p { font-size:1rem; }
+  .site-header nav ul { flex-direction:column; gap:0.5rem; }
+}

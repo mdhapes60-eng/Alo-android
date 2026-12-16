@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dynamic Name Styling & Banner Generator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Dynamic Name Styling & Banner Generator</h1>
+    <nav>
+      <ul>
+        <li><a href="#hero">Home</a></li>
+        <li><a href="#generator">Generator</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <section id="hero" class="hero-section">
+      <h2>Create a personalized banner in seconds</h2>
+      <p>Choose font, colors, size and instantly see the result.</p>
+      <a href="#generator" class="btn-primary">Start Now</a>
+    </section>
+
+    <section id="generator" class="generator-section">
+      <h2>Banner Generator</h2>
+      <form id="bannerForm" novalidate>
+        <div class="form-group">
+          <label for="nameInput">Your Name *</label>
+          <input type="text" id="nameInput" name="name" required placeholder="Enter your name" />
+          <span class="error" id="nameError" aria-live="polite"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="fontSelect">Font Family</label>
+          <select id="fontSelect" name="font">
+            <option value="Arial, sans-serif">Arial</option>
+            <option value="'Courier New', monospace">Courier New</option>
+            <option value="Georgia, serif">Georgia</option>
+            <option value="'Comic Sans MS', cursive, sans-serif">Comic Sans</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="sizeRange">Font Size (px)</label>
+          <input type="range" id="sizeRange" name="size" min="20" max="120" value="48" />
+          <output id="sizeOutput" for="sizeRange">48</output>
+        </div>
+
+        <div class="form-group">
+          <label for="colorPicker">Text Color</label>
+          <input type="color" id="colorPicker" name="color" value="#ffffff" />
+        </div>
+
+        <div class="form-group">
+          <label for="bgColorPicker">Background Color</label>
+          <input type="color" id="bgColorPicker" name="bgcolor" value="#007bff" />
+        </div>
+
+        <div class="form-actions">
+          <button type="button" id="generateBtn" class="btn-primary">Generate Banner</button>
+          <button type="button" id="downloadBtn" class="btn-secondary" disabled>Download PNG</button>
+        </div>
+      </form>
+
+      <div class="preview-container">
+        <canvas id="bannerCanvas" width="800" height="200" aria-label="Banner preview"></canvas>
+      </div>
+    </section>
+
+    <section id="about" class="about-section">
+      <h2>About This Tool</h2>
+      <p>This web app runs completely offline. No external CDN or API calls are required. All rendering is performed in the browser using the HTML5 Canvas API.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Dynamic Name Styling. All rights reserved.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
