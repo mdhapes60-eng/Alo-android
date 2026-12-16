@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FF টপ-আপ সাইট</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav">
+      <a href="#" class="logo">FF টপ-আপ</a>
+      <ul class="nav-list">
+        <li><a href="#home" class="nav-link">হোম</a></li>
+        <li><a href="#about" class="nav-link">আমাদের সম্পর্কে</a></li>
+        <li><a href="#contact" class="nav-link">যোগাযোগ</a></li>
+      </ul>
+      <button class="nav-toggle" aria-label="মেনু টগল">&#9776;</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="hero">
+      <h1 class="hero-title">নাইম ভাইয়ের টপ-আপ সাইটে আপনাকে স্বাগতম</h1>
+      <p class="hero-subtitle">দ্রুত, নিরাপদ ও স্টাইলিশ টপ-আপ অভিজ্ঞতা উপভোগ করুন।</p>
+      <button class="cta-btn">আরো জানুন</button>
+    </section>
+
+    <section id="about" class="about">
+      <h2>আমাদের সম্পর্কে</h2>
+      <div class="card">
+        <h3>মিশন</h3>
+        <p>সব ধরনের ব্যবহারকারীকে নির্ভরযোগ্য ও দ্রুত টপ-আপ সেবা প্রদান করা।</p>
+      </div>
+      <div class="card">
+        <h3>সেবা</h3>
+        <p>২৪/৭ সাপোর্ট, নিরাপদ লেনদেন, এবং ব্যবহারবান্ধব ইন্টারফেস।</p>
+      </div>
+    </section>
+
+    <section id="contact" class="contact">
+      <h2>যোগাযোগ করুন</h2>
+      <form id="contactForm" novalidate>
+        <label for="name">নাম</label>
+        <input type="text" id="name" name="name" required minlength="2">
+        <span class="error" id="nameError"></span>
+
+        <label for="email">ই-মেইল</label>
+        <input type="email" id="email" name="email" required>
+        <span class="error" id="emailError"></span>
+
+        <label for="message">বার্তা</label>
+        <textarea id="message" name="message" rows="4" required minlength="10"></textarea>
+        <span class="error" id="messageError"></span>
+
+        <button type="submit" class="submit-btn">পাঠান</button>
+        <p class="form-success" id="formSuccess" hidden>ধন্যবাদ! আপনার বার্তা পাঠানো হয়েছে।</p>
+      </form>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 FF টপ-আপ সাইট। সকল অধিকার সংরক্ষিত।</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
