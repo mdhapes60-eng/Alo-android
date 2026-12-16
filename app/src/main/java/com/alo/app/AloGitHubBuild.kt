@@ -106,15 +106,14 @@ object AloGitHubBuild {
         if (runId <= 0L) throw Exception("Workflow run ID পাওয়া যায়নি")
         val listing = request("$API/actions/runs/$runId/artifacts", token)
         val artifacts = listing.optJSONArray("artifacts") ?: throw Exception("Build artifact পাওয়া যায়নি")
-        var downloadUrl = ""
-        for (i in 0 until artifacts.length()) {
-            val a = artifacts.optJSONObject(i) ?: continue
-            if (a.optString("name") == "Alo-APK" && !a.optBoolean("expired")) {
-                downloadUrl = a.optString("archive_download_url")
-                break
-            }
+        val available = (0 until artifacts.length()).mapNotNull { artifacts.optJSONObject(it) }
+            .filter { !it.optBoolean("expired") }
+        val preferredNames = listOf("Alo-V8-Release", "Alo-APK-Debug", "Alo-APK")
+        val selected = preferredNames.firstNotNullOfOrNull { name ->
+            available.firstOrNull { it.optString("name") == name }
         }
-        if (downloadUrl.isBlank()) throw Exception("Alo-APK artifact নেই বা মেয়াদ শেষ")
+        val downloadUrl = selected?.optString("archive_download_url").orEmpty()
+        if (downloadUrl.isBlank()) throw Exception("ALO APK artifact নেই বা মেয়াদ শেষ")
         val api = URL(downloadUrl).openConnection() as HttpURLConnection
         api.requestMethod = "GET"
         api.connectTimeout = 20000

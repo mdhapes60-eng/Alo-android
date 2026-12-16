@@ -59,10 +59,10 @@ jobs:
             echo "Stable signing secrets are not configured; only a debug build will be produced."
           fi
       - name: Build signed ALO release APK
-        if: ${{ steps.signing.outputs.enabled == 'true' }}
+        if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         run: gradle testDebugUnitTest assembleRelease --no-daemon
       - name: Build ALO debug APK (fallback)
-        if: ${{ steps.signing.outputs.enabled != 'true' }}
+        if: ${{ steps.signing.outputs.enabled != 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         run: gradle testDebugUnitTest assembleDebug --no-daemon
       - name: Build generated Android project
         if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
