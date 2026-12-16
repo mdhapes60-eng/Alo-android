@@ -2006,6 +2006,21 @@ $logs
 
     private fun speakSys(t: String) {
         setAvatarTalking(true)
+        val voiceMood = p.getString("mood", "রোমান্টিক")
+        val voiceStyle = when (voiceMood) {
+            "রোমান্টিক" -> 1.08f to 0.94f
+            "হাসিখুশি", "উৎসাহী" -> 1.16f to 1.08f
+            "অভিমানী" -> 0.92f to 0.96f
+            "রাগী" -> 0.94f to 1.04f
+            "বন্ধু", "বন্ধুত্ব" -> 1.02f to 1.0f
+            "মন খারাপ", "শান্ত" -> 0.88f to 0.91f
+            "ডেভেলপার", "পেশাদার" -> 0.98f to 0.97f
+            "শিক্ষক" -> 1.0f to 0.94f
+            "সৃজনশীল" -> 1.08f to 1.0f
+            "গেমার" -> 1.12f to 1.10f
+            else -> 1.0f to 1.0f
+        }
+        try { tts.setPitch(voiceStyle.first); tts.setSpeechRate(voiceStyle.second) } catch (_: Exception) {}
         val parts = Regex("[^।?!.\n]+[।?!.\n]*").findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
         parts.forEachIndexed { i, x -> tts.speak(x, TextToSpeech.QUEUE_ADD, null, if (i == parts.lastIndex) "last" else "p$i") }
     }
