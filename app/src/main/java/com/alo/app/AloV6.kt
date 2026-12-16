@@ -1763,7 +1763,7 @@ $logs
             openWorkStudio(t.take(90), "প্রজেক্ট শুরু", "তোমার অনুরোধ থেকে সরাসরি source generation শুরু হচ্ছে।")
             saveChat(); busy = false
             val preferredKind = when {
-                Regex("(game|গেম|কুইজ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "game"
+                Regex("(game|quiz|গেম|কুইজ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "game"
                 Regex("(website|web site|ওয়েবসাইট|ওয়েবসাইট)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "website"
                 Regex("(android|app|application|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|অ্যাপ|এপ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "android"
                 else -> "software"
