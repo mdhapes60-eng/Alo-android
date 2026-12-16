@@ -3,6 +3,10 @@ package com.alo.app
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -28,6 +32,7 @@ class AloCloudAccount(private val context: Context) {
     }
 
     private val prefs = context.getSharedPreferences("alo", Context.MODE_PRIVATE)
+    private val http = OkHttpClient()
     private fun apiKey() = AloSecrets.get(context, "firebase_api_key")
     fun isConfigured(): Boolean = apiKey().isNotBlank() && prefs.getString("firebase_project_id", "").orEmpty().matches(Regex("[a-z0-9][a-z0-9-]{4,28}[a-z0-9]"))
     fun configure(key: String, projectId: String) {
@@ -187,7 +192,17 @@ class AloCloudAccount(private val context: Context) {
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun postJson(url: String, body: JSONObject): JSONObject = request("POST", url, null, body)
-    private fun patchJson(url: String, body: JSONObject, token: String): JSONObject = request("PATCH", url, token, body)
+    private fun patchJson(url: String, body: JSONObject, token: String): JSONObject {
+        val request = Request.Builder().url(url)
+            .header("Authorization", "Bearer $token")
+            .patch(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(firebaseError(raw))
+            return if (raw.isBlank()) JSONObject() else JSONObject(raw)
+        }
+    }
     private fun getJson(url: String, token: String): JSONObject = request("GET", url, token, null)
 
     private fun request(method: String, url: String, token: String?, body: JSONObject?): JSONObject {
