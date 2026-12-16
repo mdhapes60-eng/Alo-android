@@ -1,36 +1,19 @@
 // ---------- Data Generation ----------
+// ৫০০টি ইউনিক নাম তৈরি – অ্যাডজেকটিভ ও নাউনের সমন্বয় দিয়ে
 const adjectives = [
-    "প্রিয়",
-    "মিষ্টি",
-    "সোনার",
-    "নির্ভীক",
-    "দূরদর্শী",
-    "উজ্জ্বল",
-    "স্বপ্নিল",
-    "রহস্যময়",
-    "শক্তিশালী",
-    "অনন্য"
+    "প্রিয়", "মিষ্টি", "সোনার", "নির্ভীক", "দূরদর্শী", "উজ্জ্বল", "স্বপ্নিল", "রহস্যময়", "শক্তিশালী", "অনন্য",
+    "আকর্ষণীয়", "সৌভাগ্যবান", "চমকপ্রদ", "স্নিগ্ধ", "নিয়মিত", "বিপ্লবী", "সাহসী", "মহান", "নবীন", "অদ্ভুত"
 ];
 const nouns = [
-    "রবি",
-    "সুমন",
-    "কাব্য",
-    "অনুরাধা",
-    "মুক্তি",
-    "প্রকাশ",
-    "বসন্ত",
-    "মেঘ",
-    "নদী",
-    "চাঁদ"
+    "রবি", "সুমন", "কাব্য", "অনুরাধা", "মুক্তি", "প্রকাশ", "বসন্ত", "মেঘ", "নদী", "চাঁদ",
+    "অরুণ", "তারা", "শঙ্খ", "দ্রৌপদী", "মৌলি", "কান্তি", "পর্ণি", "শুভ্র", "উদয়", "রোহিত"
 ];
-
-// Generate exactly 500 distinct names
+// ৫০০টি নামকে স্ট্রাকচার্ডভাবে তৈরি করা (adj_noun_index)
 const names = [];
 for (let i = 0; i < 500; i++) {
     const adj = adjectives[i % adjectives.length];
     const noun = nouns[Math.floor(i / adjectives.length) % nouns.length];
-    const name = `${adj}_${noun}_${i + 1}`;
-    names.push(name);
+    names.push(`${adj}_${noun}_${i + 1}`);
 }
 
 // ---------- Caption Data ----------
@@ -56,9 +39,19 @@ const captions = [
 ];
 
 // ---------- UI Elements ----------
+// Name generator elements
 const genBtn = document.getElementById('genBtn');
 const generatedNameEl = document.getElementById('generatedName');
 const nameListEl = document.getElementById('nameList');
+const styleSelect = document.getElementById('styleSelect');
+const nameSearchInput = document.getElementById('nameSearchInput');
+const nameSearchBtn = document.getElementById('nameSearchBtn');
+const resetListBtn = document.getElementById('resetListBtn');
+// New custom name elements
+const customNameInput = document.getElementById('customNameInput');
+const styledGenerateBtn = document.getElementById('styledGenerateBtn');
+const styledListEl = document.getElementById('styledList');
+// Caption search elements
 const searchBtn = document.getElementById('searchBtn');
 const searchInput = document.getElementById('searchInput');
 const categorySelect = document.getElementById('categorySelect');
@@ -70,14 +63,56 @@ function getRandomName() {
     return names[idx];
 }
 
-function renderAllNames() {
+function applyStyle(name) {
+    const stylePrefix = styleSelect.value;
+    return stylePrefix ? `${stylePrefix}${name}` : name;
+}
+
+function renderAllNames(list = names) {
+    nameListEl.innerHTML = '';
     const fragment = document.createDocumentFragment();
-    names.forEach(name => {
+    list.forEach(name => {
         const li = document.createElement('li');
         li.textContent = name;
+        li.addEventListener('click', () => {
+            const styled = applyStyle(name);
+            generatedNameEl.textContent = styled;
+        });
         fragment.appendChild(li);
     });
     nameListEl.appendChild(fragment);
+}
+
+function filterNames() {
+    const query = nameSearchInput.value.trim().toLowerCase();
+    if (!query) {
+        renderAllNames();
+        return;
+    }
+    const filtered = names.filter(n => n.toLowerCase().includes(query));
+    renderAllNames(filtered);
+}
+
+// New: generate 500 styled variations for a custom name
+function generateStyledNames(baseName) {
+    const stylePrefixes = ["✨","❤️","🔥","🌿","⭐","🌟","💫","🌈","⚡","❄️"]; // 10 sample prefixes
+    const styledNames = [];
+    for (let i = 0; i < 500; i++) {
+        const prefix = stylePrefixes[i % stylePrefixes.length];
+        styledNames.push(`${prefix}${baseName}_${i + 1}`);
+    }
+    // Render
+    styledListEl.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+    styledNames.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        li.addEventListener('click', () => {
+            generatedNameEl.textContent = item;
+        });
+        fragment.appendChild(li);
+    });
+    styledListEl.appendChild(fragment);
 }
 
 function filterCaptions() {
@@ -109,11 +144,29 @@ function renderCaptions(list) {
 }
 
 // ---------- Event Listeners ----------
+// Name generator
 genBtn.addEventListener('click', () => {
-    const name = getRandomName();
-    generatedNameEl.textContent = name;
+    const raw = getRandomName();
+    generatedNameEl.textContent = applyStyle(raw);
 });
-
+nameSearchBtn.addEventListener('click', filterNames);
+nameSearchInput.addEventListener('keypress', e => {
+    if (e.key === 'Enter') filterNames();
+});
+resetListBtn.addEventListener('click', () => renderAllNames());
+// Custom 500‑style generator
+styledGenerateBtn.addEventListener('click', () => {
+    const name = customNameInput.value.trim();
+    if (!name) {
+        alert('অনুগ্রহ করে আপনার নাম লিখুন');
+        return;
+    }
+    generateStyledNames(name);
+});
+customNameInput.addEventListener('keypress', e => {
+    if (e.key === 'Enter') styledGenerateBtn.click();
+});
+// Caption search
 searchBtn.addEventListener('click', filterCaptions);
 searchInput.addEventListener('keypress', e => {
     if (e.key === 'Enter') filterCaptions();
