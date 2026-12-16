@@ -1,1 +1,236 @@
-/* Reset & basic typography */\n* {\n  margin: 0;\n  padding: 0;\n  box-sizing: border-box;\n}\nhtml {\n  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;\n  line-height: 1.5;\n  color: #333;\n}\nbody {\n  background: linear-gradient(135deg, #f0f4ff, #e0eaff);\n  min-height: 100vh;\n  display: flex;\n  flex-direction: column;\n}\nheader, footer {\n  background: #4a90e2;\n  color: #fff;\n  text-align: center;\n  padding: 1rem;\n}\nheader h1 {\n  font-size: 1.8rem;\n}\nmain {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  padding: 1rem;\n}\n/* Hero */\n.hero {\n  max-width: 600px;\n  width: 100%;\n  background: #fff;\n  padding: 2rem;\n  border-radius: 12px;\n  box-shadow: 0 4px 12px rgba(0,0,0,0.1);\n  text-align: center;\n  margin-bottom: 2rem;\n}\n.hero p {\n  margin-bottom: 1rem;\n  font-size: 1.1rem;\n}\n.hero input {\n  width: 70%;\n  padding: 0.6rem;\n  font-size: 1rem;\n  border: 2px solid #4a90e2;\n  border-radius: 8px;\n  margin-right: 0.5rem;\n}\n.hero button {\n  padding: 0.65rem 1.2rem;\n  font-size: 1rem;\n  background: #4a90e2;\n  color: #fff;\n  border: none;\n  border-radius: 8px;\n  cursor: pointer;\n  transition: background 0.3s;\n}\n.hero button:hover {\n  background: #357ab8;\n}\n/* Results */\n.results {\n  max-width: 800px;\n  width: 100%;\n}\n.results h2 {\n  margin-bottom: 1rem;\n  text-align: center;\n}\n#stylesContainer {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 1rem;\n}\n.style-card {\n  background: #fff;\n  padding: 1rem;\n  border-radius: 10px;\n  box-shadow: 0 2px 8px rgba(0,0,0,0.08);\n  text-align: center;\n  position: relative;\n}\n.style-card p {\n  margin-bottom: 0.5rem;\n  font-size: 1.2rem;\n  word-break: break-all;\n}\n.style-card button {\n  position: absolute;\n  top: 8px;\n  right: 8px;\n  background: none;\n  border: none;\n  font-size: 0.9rem;\n  color: #4a90e2;\n  cursor: pointer;\n}\n#copyAllBtn {\n  margin-top: 1.5rem;\n  display: block;\n  margin-left: auto;\n  margin-right: auto;\n  padding: 0.6rem 1.4rem;\n  background: #28a745;\n  color: #fff;\n  border: none;\n  border-radius: 8px;\n  cursor: pointer;\n  transition: background 0.3s;\n}\n#copyAllBtn:hover {\n  background: #218838;\n}\n/* Footer */\nfooter p {\n  font-size: 0.9rem;\n}\n/* Responsive */\n@media (max-width: 480px) {\n  .hero input {\n    width: 100%;\n    margin-bottom: 0.5rem;\n  }\n  .hero button {\n    width: 100%;\n  }\n}
+/* ------------------------------------------------------------
+   Global Reset & Typography
+   ------------------------------------------------------------ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  font-family: 'Roboto', sans-serif;
+  line-height: 1.6;
+  color: #2c3e50;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: linear-gradient(135deg, #e0f7fa, #e8f5e9);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ------------------------------------------------------------
+   Utility Classes
+   ------------------------------------------------------------ */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.hidden { display: none; }
+
+/* ------------------------------------------------------------
+   Header & Navigation
+   ------------------------------------------------------------ */
+.site-header {
+  background: #34495e;
+  color: #ecf0f1;
+  padding: 1rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.logo {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.main-nav ul {
+  list-style: none;
+  display: flex;
+  gap: 1.5rem;
+}
+.main-nav a {
+  color: #ecf0f1;
+  text-decoration: none;
+  font-weight: 500;
+  position: relative;
+}
+.main-nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 0;
+  height: 2px;
+  background: #1abc9c;
+  transition: width 0.3s ease;
+}
+.main-nav a:hover::after,
+.main-nav a.active::after {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------
+   Hero Section
+   ------------------------------------------------------------ */
+.hero {
+  background: #ffffff;
+  max-width: 620px;
+  width: 90%;
+  margin: 2rem auto;
+  padding: 2.5rem 2rem;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  text-align: center;
+}
+.hero-title {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+  color: #2c3e50;
+}
+.hero-subtitle {
+  font-size: 1.1rem;
+  margin-bottom: 1.5rem;
+  color: #7f8c8d;
+}
+.generator-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.generator-form input {
+  width: 100%;
+  max-width: 340px;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  border: 2px solid #1abc9c;
+  border-radius: 8px;
+  transition: border-color 0.3s ease;
+}
+.generator-form input:focus {
+  outline: none;
+  border-color: #16a085;
+}
+.btn {
+  cursor: pointer;
+  font-weight: 500;
+  border: none;
+  border-radius: 8px;
+  transition: background 0.25s ease, transform 0.1s ease;
+}
+.btn:active { transform: scale(0.98); }
+.btn-primary {
+  background: #1abc9c;
+  color: #fff;
+  padding: 0.75rem 1.5rem;
+}
+.btn-primary:hover { background: #16a085; }
+.btn-success {
+  background: #27ae60;
+  color: #fff;
+  padding: 0.65rem 1.4rem;
+  margin-top: 1.5rem;
+}
+.btn-success:disabled {
+  background: #95a5a6;
+  cursor: not-allowed;
+}
+.btn-success:hover:not(:disabled) { background: #1e8449; }
+
+/* ------------------------------------------------------------
+   Information Sections (About / Error)
+   ------------------------------------------------------------ */
+.info-section {
+  max-width: 720px;
+  width: 90%;
+  margin: 1.5rem auto;
+  background: #fff;
+  padding: 1.5rem 2rem;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.07);
+  text-align: center;
+}
+.error-message { color: #c0392b; font-weight: 500; }
+
+/* ------------------------------------------------------------
+   Results Grid
+   ------------------------------------------------------------ */
+.results {
+  max-width: 960px;
+  width: 95%;
+  margin: 2rem auto;
+}
+.results h2 { text-align: center; margin-bottom: 1rem; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1.2rem;
+}
+.style-card {
+  background: #fff;
+  padding: 1rem;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  position: relative;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.style-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+}
+.style-card h3 {
+  margin-bottom: 0.4rem;
+  font-size: 1.1rem;
+  color: #34495e;
+}
+.style-card p {
+  margin-bottom: 0.6rem;
+  font-size: 1.2rem;
+  word-break: break-all;
+  color: #2c3e50;
+}
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: transparent;
+  color: #1abc9c;
+  font-size: 0.9rem;
+  border: 1px solid #1abc9c;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+}
+.copy-btn:hover { background: #1abc9c; color: #fff; }
+
+/* ------------------------------------------------------------
+   Footer
+   ------------------------------------------------------------ */
+.site-footer {
+  background: #34495e;
+  color: #bdc3c7;
+  text-align: center;
+  padding: 1rem;
+  margin-top: auto;
+}
+.site-footer a { color: #1abc9c; text-decoration: none; }
+.site-footer a:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------
+   Responsive Adjustments
+   ------------------------------------------------------------ */
+@media (max-width: 600px) {
+  .hero { padding: 2rem 1rem; }
+  .generator-form { width: 100%; }
+  .grid { grid-template-columns: 1fr; }
+}

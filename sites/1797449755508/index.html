@@ -1,1 +1,62 @@
-<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Facebook Stylish Name Generator</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <header>\n    <h1>Stylish Name Generator</h1>\n  </header>\n  <main>\n    <section class=\"hero\">\n      <p>Enter your name and see it in dozens of Facebook‑style fonts!</p>\n      <input type=\"text\" id=\"nameInput\" placeholder=\"Your name\" aria-label=\"Name\">\n      <button id=\"generateBtn\">Generate Styles</button>\n    </section>\n    <section class=\"results\" id=\"resultsSection\" hidden>\n      <h2>Styled Versions</h2>\n      <div id=\"stylesContainer\"></div>\n      <button id=\"copyAllBtn\">Copy All to Clipboard</button>\n    </section>\n  </main>\n  <footer>\n    <p>© 2026 Stylish Name Generator</p>\n  </footer>\n  <script src=\"app.js\"></script>\n</body>\n</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facebook Stylish Name Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Header & Navigation -->
+  <header class="site-header">
+    <h1 class="logo">Stylish Name Generator</h1>
+    <nav aria-label="Primary navigation" class="main-nav">
+      <ul>
+        <li><a href="#" class="nav-link active" aria-current="page">Home</a></li>
+        <li><a href="#about" class="nav-link">About</a></li>
+        <li><a href="#contact" class="nav-link">Contact</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero">
+      <h2 class="hero-title">Turn Your Name into Facebook‑style Fonts</h2>
+      <p class="hero-subtitle">Enter any name and explore dozens of premium looking styles.</p>
+      <form id="generatorForm" class="generator-form" novalidate>
+        <label for="nameInput" class="visually-hidden">Name</label>
+        <input type="text" id="nameInput" placeholder="Your name" aria-label="Name" required />
+        <button type="submit" id="generateBtn" class="btn btn-primary">Generate Styles</button>
+      </form>
+    </section>
+
+    <!-- About Section (optional content) -->
+    <section id="about" class="info-section hidden">
+      <h2>Why Use This Tool?</h2>
+      <p>Stylish names are perfect for social media bios, profile pictures, or just for fun. All styles are generated on‑the‑fly, no external API, and you can copy any result with a single click.</p>
+    </section>
+
+    <!-- Results Section -->
+    <section class="results" id="resultsSection" hidden>
+      <h2>Styled Versions</h2>
+      <div id="stylesContainer" class="grid"></div>
+      <button id="copyAllBtn" class="btn btn-success" disabled>Copy All to Clipboard</button>
+    </section>
+
+    <!-- Empty State / Error Message -->
+    <section id="errorState" class="info-section hidden">
+      <p class="error-message">Please enter a name before generating styles.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 Stylish Name Generator • <a href="https://github.com/yourrepo/fb-name-gen" target="_blank" rel="noopener">Open Source</a></p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
