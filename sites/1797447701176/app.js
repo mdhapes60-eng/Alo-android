@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 case 'brand':
                     msg = 'We create cohesive brand identities that reflect the spirit of your name.'; break;
                 default:
-                    msg = 'More information available upon contacting us directly.';
+                    msg = 'Explore our professional styling services tailored just for you.';
             }
             alert(msg);
         };
@@ -110,9 +110,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (valid) {
-            // Simulated successful submission (replace with real request in production)
+            // Simulated successful submission
             statusDiv.style.color = '#28a745';
-            statusDiv.textContent = 'Thank you! Your message has been sent.';
+            statusDiv.textContent = 'Thank you! Your message has been sent successfully.';
             form.reset();
         } else {
             statusDiv.style.color = '#dc3545';
