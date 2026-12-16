@@ -462,6 +462,7 @@ $logs
         val studioTop = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         studioTop.addView(tv("ALO AUTONOMOUS STUDIO • LIVE", 12f, 0xFFBDA8FF.toInt(), true),
             LinearLayout.LayoutParams(0, -2, 1f))
+        studioTop.addView(btn("📁 Projects", CARD) { projectLibraryDialog() }, rlp())
         studioTop.addView(btn("🎤 Voice") { show("chat"); listen() }, rlp())
         studioTop.addView(btn("✕", CARD) { show("chat") }, rlp())
         root.addView(studioTop)
@@ -554,6 +555,25 @@ $logs
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(tv("উপরের অংশে ALO-এর কাজ, নিচে বাস্তব Project Preview ও Source দেখা যাবে।", 10f, MUT), lp(5))
         return root
+    }
+
+    private fun projectLibraryDialog() {
+        val projects = AloProjectEngine.listProjects(this)
+        if (projects.isEmpty()) {
+            toast("এখনো কোনো Project তৈরি হয়নি")
+            return
+        }
+        val labels = projects.map { project ->
+            val kind = when (project.kind) { "android" -> "Android App"; "game" -> "Game"; "website" -> "Website"; else -> "Software" }
+            "$kind • ${project.title} • ${project.files.size} files"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("ALO Project Library")
+            .setItems(labels) { _, index ->
+                val selected = projects.getOrNull(index) ?: return@setItems
+                p.edit().putString("active_project_id", selected.id).apply()
+                openWorkStudio(selected.title, "Project workspace খোলা হয়েছে", "${selected.files.size}টি source file পাওয়া গেছে।")
+                updateLiveProjectViews(selected, selected.files.lastOrNull(), selected.files.size, selected.files.size)
+            }.setNegativeButton("বন্ধ", null).show()
     }
 
     private fun editCurrentProjectFile() {
