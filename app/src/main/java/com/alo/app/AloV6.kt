@@ -1733,6 +1733,21 @@ $logs
             busy = false
             return
         }
+        val activeProject = AloProjectEngine.latest(this)
+        if (activeProject?.kind == "website" &&
+            Regex("(publish|পাবলিশ|অনলাইনে|লাইভ করো|প্রকাশ করো|ওয়েবে দাও|ওয়েবে দাও)", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+            openWorkStudio(activeProject.title, "Free Website Publish", "তোমার Website অনলাইনে প্রকাশের কাজ শুরু হচ্ছে।")
+            publishWebsite()
+            busy = false
+            return
+        }
+        if (activeProject != null && activeProject.kind in setOf("android", "game") &&
+            Regex("(apk|এপিকে).*(build|বানাও|ডাউনলোড|তৈরি|করো)|(build|বানাও|ডাউনলোড).*(apk|এপিকে)", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+            openWorkStudio(activeProject.title, "Project APK Build", "তোমার App/Game-এর installable APK Build শুরু হচ্ছে।")
+            buildProjectApk()
+            busy = false
+            return
+        }
         if (isStudioOpenRequest(t)) {
             val project = AloProjectEngine.latest(this)
             val title = project?.title ?: "ALO Work Studio"
@@ -1795,7 +1810,7 @@ $logs
             "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, 2D/3D/মাল্টিপ্লেয়ার গেম, Creator Studio, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। ব্যবহারকারী \"Studio/স্টুডিও/স্টাডি খোলো\" বললে অবশ্যই phone_do tool call করে tag [[studio]] পাঠাবে; শুধু মুখে খুলেছি বলবে না, tool call না হলে খোলা হয়েছে দাবি করবে না। অ্যাপ/ওয়েবসাইট/গেম/কোডিংয়ের নির্দেশ পেলে শুধু 'করব' বলবে না—সঙ্গে সঙ্গে [[agent:অনুরোধ|সম্পূর্ণ brief]] অথবা [[game:প্রজেক্টের নাম|সম্পূর্ণ ধারণা]] অ্যাকশন দিয়ে Autonomous Studio খুলবে। সেখানে প্রকৃত কাজের অবস্থা জানাবে; কোড, build বা test বাস্তবে না হলে সম্পন্ন বলবে না। অগ্রগতি জানতে [[game_status]] এবং পরের ধাপ নিশ্চিত হলে [[game_next:|পরীক্ষা-নোট]] ব্যবহার করো। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
-            "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
+            "বর্তমান App/Game project-এর APK চাইলে [[project_build]] দাও; বর্তমান Website অনলাইনে প্রকাশ চাইলে [[publish]] দাও। ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
             "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। ফোন নিজে নিশ্চিতকরণ চাইলে ব্যবহারকারীর স্পষ্ট হ্যাঁ/না না শোনা পর্যন্ত অপেক্ষা করো। ভিডিও YouTube-এ পাঠাতে [[ytupload]] ব্যবহার করো; এটি শুধু YouTube শেয়ার স্ক্রিন খোলে, চূড়ান্ত Publish ব্যবহারকারী করবেন। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
     }
 
@@ -2364,6 +2379,7 @@ $currentFiles
                     "owner" -> ownerDialog()
                     "build" -> startGitHubBuild()
                     "publish" -> publishWebsite()
+                    "project_build" -> buildProjectApk()
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
                     "ytupload" -> guard("নির্বাচিত ভিডিওটি YouTube-এ শেয়ার স্ক্রিনে পাঠাব?") { uploadYouTubeVideo() }
