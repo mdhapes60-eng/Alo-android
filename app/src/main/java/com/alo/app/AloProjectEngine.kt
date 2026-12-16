@@ -174,11 +174,11 @@ object AloProjectEngine {
                 target.writeText(source.content, Charsets.UTF_8)
                 written.add(target)
                 val partial = Project(id, json.optString("project_name", title).take(100),
-                    safeKind(json.optString("kind", kind), kind), base, written.toList())
+                    if (kind in setOf("website", "android", "game")) kind else safeKind(json.optString("kind", kind), kind), base, written.toList())
                 onFileWritten?.invoke(partial, target, index + 1, sources.size)
             }
             val safeTitle = json.optString("project_name", title).take(100).ifBlank { title.take(100) }
-            val actualKind = safeKind(json.optString("kind", kind), kind)
+            val actualKind = if (kind in setOf("website", "android", "game")) kind else safeKind(json.optString("kind", kind), kind)
             File(base, "alo-project.json").writeText(
                 JSONObject().put("id", id).put("title", safeTitle).put("kind", actualKind)
                     .put("created_at", System.currentTimeMillis()).put("file_count", written.size)
