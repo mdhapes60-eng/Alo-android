@@ -53,16 +53,25 @@ jobs:
         if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         shell: bash
         run: |
-          if [[ -n "$ALO_KEYSTORE_BASE64" && -n "$ALO_KEYSTORE_PASSWORD" && -n "$ALO_KEY_ALIAS" && -n "$ALO_KEY_PASSWORD" ]] \
-            && echo "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks" 2>/dev/null \
-            && keytool -list -keystore "$RUNNER_TEMP/alo-release.jks" -storepass "$ALO_KEYSTORE_PASSWORD" -alias "$ALO_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "ALO_KEYSTORE_PATH=$RUNNER_TEMP/alo-release.jks" >> "$GITHUB_ENV"
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            rm -f "$RUNNER_TEMP/alo-release.jks"
+          rm -f "$RUNNER_TEMP/alo-release.jks"
+          if [[ -z "$ALO_KEYSTORE_BASE64" || -z "$ALO_KEYSTORE_PASSWORD" || -z "$ALO_KEY_ALIAS" || -z "$ALO_KEY_PASSWORD" ]]; then
+            echo "Signing diagnostic: one or more required secret values are empty."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Stable signing secrets are missing or invalid; only a debug build will be produced."
+            exit 0
           fi
+          if ! printf '%s' "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks" 2>/dev/null; then
+            echo "Signing diagnostic: keystore data is not valid base64."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/alo-release.jks" -storepass "$ALO_KEYSTORE_PASSWORD" -alias "$ALO_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "Signing diagnostic: keystore opened unsuccessfully or alias was not found."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ALO_KEYSTORE_PATH=$RUNNER_TEMP/alo-release.jks" >> "$GITHUB_ENV"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "Signing diagnostic: keystore and alias validation passed."
       - name: Build signed ALO release APK
         if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         run: gradle testDebugUnitTest assembleRelease --no-daemon
