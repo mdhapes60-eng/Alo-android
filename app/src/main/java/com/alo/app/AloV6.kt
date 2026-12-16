@@ -1197,6 +1197,8 @@ $logs
             .setPositiveButton("সেভ ও এগিয়ে যাও") { _, _ ->
                 try { cloudAccount.configure(apiKey.text.toString(), projectId.text.toString()); accountCredentialsDialog() }
                 catch (e: Exception) { toast(e.message ?: "Setup সেভ হয়নি") }
+            }.setNeutralButton("Firebase Console") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.firebase.google.com/")))
             }.setNegativeButton("বাতিল", null).show()
     }
 
@@ -1717,6 +1719,7 @@ $logs
         }
         if (moodCommand != null) {
             p.edit().putString("mood", moodCommand).apply()
+            visibleAvatar?.setMood(moodCommand)
             val reply = "ঠিক আছে! এখন থেকে আমি $moodCommand মুডে কথা বলব। 💜"
             addMsg("model", reply); bubble("model", reply); speak(reply)
             busy = false
