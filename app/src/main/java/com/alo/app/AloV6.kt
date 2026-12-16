@@ -118,6 +118,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var workPreviewHost: LinearLayout? = null
     private var workCodePathView: TextView? = null
     private var workPreviewStatus: TextView? = null
+    private var workCodeView: TextView? = null
+    private var workPreviewWeb: android.webkit.WebView? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
