@@ -19,11 +19,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ALO_KEYSTORE_BASE64: ${{ secrets.ALO_KEYSTORE_BASE64 }}
-      ALO_KEYSTORE_PASSWORD: ${{ secrets.ALO_KEYSTORE_PASSWORD }}
-      ALO_KEY_ALIAS: ${{ secrets.ALO_KEY_ALIAS }}
-      ALO_KEY_PASSWORD: ${{ secrets.ALO_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,35 +43,11 @@ jobs:
             exit 1
           fi
           echo "id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
-      - name: Prepare stable release signing
-        id: signing
+      - name: Build ALO release APK (automatic debug certificate)
         if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
-        shell: bash
-        run: |
-          rm -f "$RUNNER_TEMP/alo-release.jks"
-          if [[ -z "$ALO_KEYSTORE_BASE64" || -z "$ALO_KEYSTORE_PASSWORD" || -z "$ALO_KEY_ALIAS" || -z "$ALO_KEY_PASSWORD" ]]; then
-            echo "Signing diagnostic: one or more required secret values are empty."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! printf '%s' "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks" 2>/dev/null; then
-            echo "Signing diagnostic: keystore data is not valid base64."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! keytool -list -keystore "$RUNNER_TEMP/alo-release.jks" -storepass "$ALO_KEYSTORE_PASSWORD" -alias "$ALO_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "Signing diagnostic: keystore opened unsuccessfully or alias was not found."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "ALO_KEYSTORE_PATH=$RUNNER_TEMP/alo-release.jks" >> "$GITHUB_ENV"
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "Signing diagnostic: keystore and alias validation passed."
-      - name: Build signed ALO release APK
-        if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         run: gradle testDebugUnitTest assembleRelease --no-daemon
-      - name: Verify signed ALO release APK
-        if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+      - name: Verify ALO APK signature
+        if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         shell: bash
         run: |
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
@@ -84,10 +55,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          echo "Signed release APK verification passed." >> "$GITHUB_STEP_SUMMARY"
-      - name: Build ALO debug APK (fallback)
-        if: ${{ steps.signing.outputs.enabled != 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+          echo "APK signature verification passed. This CI certificate is not the previous stable signing key; install as a fresh app if Android rejects an in-place update." >> "$GITHUB_STEP_SUMMARY"
       - name: Build generated Android project
         if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
         env:
@@ -95,21 +63,17 @@ jobs:
         run: |
           test -f "projects/$PROJECT_ID/settings.gradle.kts"
           gradle -p "projects/$PROJECT_ID" testDebugUnitTest assembleDebug --no-daemon
-      - name: Upload signed ALO release APK
-        if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+      - name: Upload ALO release APK
+        if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Alo-V8-Release
           path: app/build/outputs/apk/release/*.apk
-      - name: Upload ALO debug APK (fallback)
-        if: ${{ steps.signing.outputs.enabled != 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Alo-APK-Debug
-          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
       - name: Upload generated project APK
         if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Alo-Project-${{ steps.project.outputs.id }}
           path: projects/${{ steps.project.outputs.id }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
