@@ -148,6 +148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(navigation)
         setContentView(root)
         show("home")
+        if (cloudAccount.currentUser()?.emailVerified == true) ui.postDelayed({ restoreCloudConversation() }, 1600)
         val routineTask = intent.getStringExtra("alo_routine_task")
         if (!routineTask.isNullOrBlank()) ui.postDelayed({ show("chat"); send("রুটিন অনুযায়ী কাজ করো: " + routineTask) }, 500)
     }
@@ -1051,7 +1052,7 @@ $logs
             .setMessage("Account: ${user.email}\nEmail verified: ${if (user.emailVerified) "হ্যাঁ" else "না"}\nRole: ${if (user.isAdmin) "ADMIN" else "USER"}")
         if (user.emailVerified) {
             dialog.setPositiveButton("Cloud Memory Sync") { _, _ -> restoreCloudConversation() }
-                .setNeutralButton("Logout") { _, _ -> cloudAccount.signOut(); toast("Logout হয়েছে"); show("settings") }
+                .setNeutralButton("Logout") { _, _ -> cloudAccount.signOut(); chat.clear(); loadChat(); toast("Logout হয়েছে"); show("settings") }
         } else {
             dialog.setPositiveButton("ইমেইল যাচাই করেছি") { _, _ ->
                 thread {
@@ -1100,6 +1101,7 @@ $logs
                         user.emailVerified -> "স্বাগতম, ${user.email}! তোমার Cloud Account সক্রিয় হয়েছে।"
                         else -> "Account তৈরি হয়েছে। Gmail-এর Firebase verification link খুলে ফিরে এসে Settings-এ ‘ইমেইল যাচাই করেছি’ চাপো।"
                     }
+                    chat.clear(); loadChat()
                     addMsg("model", welcome); show("chat"); bubble("model", welcome); speak(welcome)
                     if (user.emailVerified) restoreCloudConversation() else toast("Gmail verification প্রয়োজন")
                 }
@@ -1263,12 +1265,16 @@ $logs
         v7.addMemory(value)
         toast(if (exists) "এটি আগেই স্মৃতিতে আছে 💜" else "মনে রাখলাম 💜")
     }
-    private val conversationVault by lazy { AloConversationVault(this) }
+    private fun conversationProfile(): String = cloudAccount.currentUser()?.uid?.let { "user_$it" } ?: "guest"
+    private fun conversationVault() = AloConversationVault(this, conversationProfile())
     private val cloudAccount by lazy { AloCloudAccount(this) }
     private fun loadChat() {
         var loaded = false
+        val profile = conversationProfile()
+        val key = "chat_$profile"
+        val legacy = if (profile == "guest") p.getString("chat", "[]") else "[]"
         try {
-            val a = JSONArray(p.getString("chat", "[]"))
+            val a = JSONArray(p.getString(key, legacy))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
                 chat.add(Msg(o.getString("r"), o.getString("t"), o.getLong("at")))
@@ -1276,11 +1282,12 @@ $logs
             loaded = chat.isNotEmpty()
         } catch (e: Exception) {}
         if (!loaded) {
-            conversationVault.load().forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
+            conversationVault().load().forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
             if (chat.isNotEmpty()) {
                 val restored = JSONArray()
                 chat.forEach { restored.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
-                p.edit().putString("chat", restored.toString()).apply()
+                p.edit().putString(key, restored.toString()).apply()
+                if (profile == "guest") p.edit().putString("chat", restored.toString()).apply()
             }
         }
         ctx = chat.size
@@ -1289,9 +1296,12 @@ $logs
         while (chat.size > 300) { chat.removeAt(0); if (ctx > 0) ctx-- }
         val a = JSONArray()
         chat.forEach { a.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
-        p.edit().putString("chat", a.toString()).apply()
-        conversationVault.save(chat.map { Triple(it.r, it.t, it.at) })
-        cloudAccount.syncConversation(chat.map { Triple(it.r, it.t, it.at) })
+        val profile = conversationProfile()
+        p.edit().putString("chat_$profile", a.toString()).apply()
+        if (profile == "guest") p.edit().putString("chat", a.toString()).apply()
+        val snapshot = chat.map { Triple(it.r, it.t, it.at) }
+        conversationVault().save(snapshot)
+        if (profile != "guest") cloudAccount.syncConversation(snapshot)
     }
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 
