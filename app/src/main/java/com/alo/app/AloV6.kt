@@ -1711,8 +1711,9 @@ $logs
 $currentFiles
 শুধু বৈধ JSON object ফেরত দেবে: {"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}]}
 - ১–২০টি সম্পূর্ণ source file; placeholder বা TODO নয়।
-- Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17।
-- Game: HTML5 Canvas game, touch ও keyboard controls; Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
+- Website: index.html, style.css, app.js; responsive layout, বাস্তব navigation ও কার্যকর button।
+- Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17। একই UI-এর interactive visual mirror preview/index.html ও style.css দেবে, যাতে native app source-এর সঙ্গে preview তুলনা করা যায়।
+- Game: playable HTML5 Canvas game, game.js, style.css, touch ও keyboard controls; preview/index.html-এ playable preview। Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
 - নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক।
 """.trimIndent()
                 ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider-এ অনুরোধ পাঠানো হয়েছে; উত্তর আসা পর্যন্ত প্রকৃত শতাংশ দেখানো হবে না।", 20, true) }
