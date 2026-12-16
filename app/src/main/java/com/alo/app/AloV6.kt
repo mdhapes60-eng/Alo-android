@@ -1740,9 +1740,7 @@ $logs
         val t = text.trim(); if (t.isEmpty() || busy) return
         busy = true; input?.setText("")
         addMsg("user", t); bubble("user", t)
-        val moodCommand = moods.keys.firstOrNull { mood ->
-            t.contains(mood, true) && Regex("(মুড|মোড|mode|mood|হয়ে যাও|হয়ে যা|চালু করো|চালু কর)", RegexOption.IGNORE_CASE).containsMatchIn(t)
-        }
+        val moodCommand = AloMoodEngine.resolveCommand(t)
         if (moodCommand != null) {
             p.edit().putString("mood", moodCommand).apply()
             visibleAvatar?.setMood(moodCommand)
