@@ -316,6 +316,7 @@ object AloProjectEngine {
             selected.copyTo(entry, overwrite = true)
         }
         val packageName = "com.alo.generated.p" + project.id.filter { it.isDigit() }
+        val appLabel = project.title.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;").take(48)
         fun write(relative: String, content: String) {
             val target = File(project.root, relative)
             target.parentFile?.mkdirs()
@@ -355,7 +356,7 @@ android {
         write("app/src/main/AndroidManifest.xml", """
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="ALO Game" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="$appLabel" android:icon="@drawable/alo_game_icon" android:roundIcon="@drawable/alo_game_icon" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -364,6 +365,14 @@ android {
         </activity>
     </application>
 </manifest>
+""".trimIndent())
+        write("app/src/main/res/drawable/alo_game_icon.xml", """
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#5B35A8" android:pathData="M8,2h32a6,6 0,0 1,6 6v32a6,6 0,0 1,-6 6H8a6,6 0,0 1,-6 -6V8a6,6 0,0 1,6 -6z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M13,16h22c4,0 6,3 7,7l2,9c1,4 -3,7 -6,4l-8,-6H18l-8,6c-3,3 -7,0 -6,-4l2,-9c1,-4 3,-7 7,-7z"/>
+    <path android:fillColor="#5B35A8" android:pathData="M13,21h3v8h-3zM10.5,23.5h8v3h-8zM31,22a2,2 0,1 0,0.1 0zM36,27a2,2 0,1 0,0.1 0z"/>
+</vector>
 """.trimIndent())
         write("app/src/main/java/${packageName.replace('.', '/')}/MainActivity.kt", """
 package $packageName
