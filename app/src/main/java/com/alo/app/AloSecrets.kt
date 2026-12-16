@@ -30,6 +30,7 @@ object AloSecrets {
 
     fun put(context: Context, name: String, value: String) {
         val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        context.getSharedPreferences("alo", Context.MODE_PRIVATE).edit().remove(name).apply()
         if (value.isBlank()) {
             prefs.edit().remove(name).apply()
             return
@@ -41,17 +42,25 @@ object AloSecrets {
     }
 
     fun get(context: Context, name: String): String {
-        return try {
-            val encoded = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(name, null) ?: return ""
-            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-            if (bytes.size <= 12) return ""
-            val iv = bytes.copyOfRange(0, 12)
-            val payload = bytes.copyOfRange(12, bytes.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(payload), Charsets.UTF_8)
-        } catch (_: Exception) {
-            ""
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val encoded = prefs.getString(name, null)
+        if (encoded != null) {
+            return try {
+                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+                if (bytes.size <= 12) return ""
+                val iv = bytes.copyOfRange(0, 12)
+                val payload = bytes.copyOfRange(12, bytes.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+                String(cipher.doFinal(payload), Charsets.UTF_8)
+            } catch (_: Exception) { "" }
         }
+        // One-time migration from older plaintext API-key preferences.
+        val legacy = context.getSharedPreferences("alo", Context.MODE_PRIVATE).getString(name, null).orEmpty()
+        if (legacy.isBlank()) return ""
+        return try {
+            put(context, name, legacy)
+            legacy
+        } catch (_: Exception) { "" }
     }
 }

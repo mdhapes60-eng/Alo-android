@@ -872,8 +872,8 @@ $logs
 
     private fun settingsView(): View {
         fun row(t: String, s: String, f: () -> Unit): View = card().apply { addView(tv(t, 16f, TX, true)); addView(tv(s, 12f, MUT)); setOnClickListener { f() } }
-        val gk = p.getString("key", "") ?: ""
-        val qk = p.getString("groq", "") ?: ""
+        val gk = AloSecrets.get(this, "key")
+        val qk = AloSecrets.get(this, "groq")
         val views = mutableListOf<View>(tv("⚙️ সেটিংস", 24f, TX, true),
             row("Gmail Login & Local Chat",
                 cloudAccount.currentUser()?.let { "${it.email} • " + if (it.emailVerified) "Verified" else "ইমেইল যাচাই বাকি" }
@@ -883,10 +883,10 @@ $logs
             row("Admin Owner Verification", if (cloudAccount.isAdmin()) "✅ Verified Admin: ${AloCloudAccount.ADMIN_EMAIL}" else "শুধু verified owner Gmail দিয়ে Admin login") { accountDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
-            row("OpenAI Key", if ((p.getString("openai", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenAI API Key", "openai", true) },
-            row("Claude Key", if ((p.getString("claude", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("Anthropic Claude API Key", "claude", true) },
-            row("Grok Key", if ((p.getString("xai", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("xAI Grok API Key", "xai", true) },
-            row("OpenRouter Key", if ((p.getString("openrouter", "") ?: "").isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenRouter API Key", "openrouter", true) },
+            row("OpenAI Key", if ((AloSecrets.get(this, "openai")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenAI API Key", "openai", true) },
+            row("Claude Key", if ((AloSecrets.get(this, "claude")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("Anthropic Claude API Key", "claude", true) },
+            row("Grok Key", if ((AloSecrets.get(this, "xai")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("xAI Grok API Key", "xai", true) },
+            row("OpenRouter Key", if ((AloSecrets.get(this, "openrouter")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenRouter API Key", "openrouter", true) },
             row("GitHub Token — APK Build", if (AloSecrets.get(this, "github_token").isBlank()) "Token নিরাপদে যোগ করো; GitHub Actions Build সংযোগের জন্য" else "🔐 এনক্রিপ্টেড Token সংরক্ষিত — পরিবর্তন করতে ট্যাপ করো") { textDialog("GitHub Personal Access Token", "github_token", true) },
             row("ফোন কন্ট্রোল (Accessibility)", if (AloAccess.inst != null) "✅ চালু আছে" else "❌ বন্ধ। চালু করতে ট্যাপ করো") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             row("অন্য অ্যাপের উপরে দেখানো", "অ্যাপ খুলতে ও কাজ করতে লাগে") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))) },
@@ -1265,14 +1265,16 @@ $logs
     private fun textDialog(title: String, key: String, secret: Boolean) {
         val e = EditText(this)
         e.hint = if (secret) if (key == "github_token") "GitHub Token পেস্ট করো" else "এখানে API Key পেস্ট করো" else ""
-        if (secret) e.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        else e.setText(p.getString(key, ""))
+        if (secret) {
+            e.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            e.setText(AloSecrets.get(this, key))
+        } else e.setText(p.getString(key, ""))
         AlertDialog.Builder(this).setTitle(title).setView(e)
             .setPositiveButton("সেভ") { _, _ ->
                 val value = e.text.toString().trim()
-                if (key == "github_token") {
+                if (secret) {
                     AloSecrets.put(this, key, value)
-                    toast(if (value.isBlank()) "GitHub Token মুছে ফেলা হয়েছে" else "GitHub Token এনক্রিপ্ট করে সংরক্ষণ করা হয়েছে")
+                    toast(if (value.isBlank()) "API Key মুছে ফেলা হয়েছে" else "API Key Android Keystore দিয়ে এনক্রিপ্ট করে সংরক্ষণ করা হয়েছে")
                 } else p.edit().putString(key, value).apply()
                 show("settings")
             }
@@ -1746,7 +1748,7 @@ $logs
     private fun ask(sysText: String = sys(), hist: List<Msg>? = null, maxOutputTokens: Int = 500, onDelta: ((String) -> Unit)? = null): String {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
-        val gq = p.getString("groq", "") ?: ""
+        val gq = AloSecrets.get(this, "groq")
         val provider = p.getString("v7_provider", "auto") ?: "auto"
         if (gq.isNotBlank() && (provider == "auto" || provider == "groq")) {
             try {
@@ -1759,7 +1761,7 @@ $logs
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
-        val gk = p.getString("key", "") ?: ""
+        val gk = AloSecrets.get(this, "key")
         if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
             val contents = JSONArray()
             h.forEach { contents.put(JSONObject().put("role", if (it.r == "assistant") "model" else "user").put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
@@ -1780,9 +1782,9 @@ $logs
             }
         }
         val providers = listOf(
-            Triple("openai", p.getString("openai", "") ?: "", "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
-            Triple("xai", p.getString("xai", "") ?: "", "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
-            Triple("openrouter", p.getString("openrouter", "") ?: "", "https://openrouter.ai/api/v1/chat/completions" to "openrouter/auto")
+            Triple("openai", AloSecrets.get(this, "openai"), "https://api.openai.com/v1/chat/completions" to "gpt-4o-mini"),
+            Triple("xai", AloSecrets.get(this, "xai"), "https://api.x.ai/v1/chat/completions" to "grok-3-mini"),
+            Triple("openrouter", AloSecrets.get(this, "openrouter"), "https://openrouter.ai/api/v1/chat/completions" to "openrouter/auto")
         )
         for ((id, key, endpoint) in providers) {
             if (key.isBlank() || !(provider == "auto" || provider == id)) continue
@@ -1791,12 +1793,12 @@ $logs
                 if (answer.isNotBlank()) return answer
             } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
         }
-        val claudeKey = p.getString("claude", "") ?: ""
+        val claudeKey = AloSecrets.get(this, "claude")
         if (claudeKey.isNotBlank() && (provider == "auto" || provider == "claude")) {
             try { return claudeReply(claudeKey, sysText, h, maxOutputTokens) }
             catch (e: Exception) { errs.append("Claude: ${e.message}; ") }
         }
-        if (listOf(gq, gk, p.getString("openai", "") ?: "", p.getString("claude", "") ?: "", p.getString("xai", "") ?: "", p.getString("openrouter", "") ?: "").all { it.isBlank() }) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে সমর্থিত AI provider-এর key দাও।")
+        if (listOf(gq, gk, AloSecrets.get(this, "openai"), AloSecrets.get(this, "claude"), AloSecrets.get(this, "xai"), AloSecrets.get(this, "openrouter")).all { it.isBlank() }) throw Exception("কোনো API Key দেওয়া নেই। সেটিংসে সমর্থিত AI provider-এর key দাও।")
         throw Exception(errs.toString())
     }
 
@@ -2043,7 +2045,7 @@ $logs
     }
 
     private fun toggleLive() {
-        if (!(p.getString("key", "").isNullOrBlank())) { toggleGLive(); return }
+        if (AloSecrets.get(this, "key").isNotBlank()) { toggleGLive(); return }
         live = !live; liveBtn?.text = if (live) "🔴 লাইভ" else "📞 লাইভ"
         if (live) listen() else { sr?.cancel(); stopSpeak() }
     }
@@ -2110,7 +2112,7 @@ $logs
         val c = t.replace(Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D]"), "").trim()
         if (c.isEmpty()) return
         setAvatarTalking(true)
-        val gk = p.getString("key", "") ?: ""
+        val gk = AloSecrets.get(this, "key")
         if (gk.isBlank() || p.getBoolean("sysvoice", false)) { speakSys(c); return }
         val my = ++gen
         thread {
@@ -2727,7 +2729,7 @@ class LiveService : Service() {
         if (run) return
         fg(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         val p = getSharedPreferences("alo", MODE_PRIVATE)
-        val key = p.getString("key", "") ?: ""
+        val key = AloSecrets.get(this, "key")
         if (key.isBlank()) { say("❌ আগে Gemini key দাও"); stopAll(true); return }
         run = true
         thread { connect(key, p) }
