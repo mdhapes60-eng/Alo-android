@@ -16,6 +16,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ALO_KEYSTORE_BASE64: ${{ secrets.ALO_KEYSTORE_BASE64 }}
+      ALO_KEYSTORE_PASSWORD: ${{ secrets.ALO_KEYSTORE_PASSWORD }}
+      ALO_KEY_ALIAS: ${{ secrets.ALO_KEY_ALIAS }}
+      ALO_KEY_PASSWORD: ${{ secrets.ALO_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,8 +45,24 @@ jobs:
             exit 1
           fi
           echo "id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
-      - name: Build ALO APK
+      - name: Prepare stable release signing
+        id: signing
         if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+        shell: bash
+        run: |
+          if [[ -n "$ALO_KEYSTORE_BASE64" && -n "$ALO_KEYSTORE_PASSWORD" && -n "$ALO_KEY_ALIAS" && -n "$ALO_KEY_PASSWORD" ]]; then
+            echo "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks"
+            echo "ALO_KEYSTORE_PATH=$RUNNER_TEMP/alo-release.jks" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Stable signing secrets are not configured; only a debug build will be produced."
+          fi
+      - name: Build signed ALO release APK
+        if: ${{ steps.signing.outputs.enabled == 'true' }}
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+      - name: Build ALO debug APK (fallback)
+        if: ${{ steps.signing.outputs.enabled != 'true' }}
         run: gradle testDebugUnitTest assembleDebug --no-daemon
       - name: Build generated Android project
         if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
@@ -50,11 +71,17 @@ jobs:
         run: |
           test -f "projects/$PROJECT_ID/settings.gradle.kts"
           gradle -p "projects/$PROJECT_ID" testDebugUnitTest assembleDebug --no-daemon
-      - name: Upload ALO APK
-        if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+      - name: Upload signed ALO release APK
+        if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Alo-APK
+          name: Alo-V8-Release
+          path: app/build/outputs/apk/release/*.apk
+      - name: Upload ALO debug APK (fallback)
+        if: ${{ steps.signing.outputs.enabled != 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alo-APK-Debug
           path: app/build/outputs/apk/debug/*.apk
       - name: Upload generated project APK
         if: ${{ startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') || inputs.project_id != '' }}
