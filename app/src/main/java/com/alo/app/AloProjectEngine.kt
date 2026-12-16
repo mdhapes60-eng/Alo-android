@@ -8,6 +8,7 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
 
 /**
  * On-device project workspace. All AI paths are validated before writes.
@@ -57,6 +58,108 @@ object AloProjectEngine {
         return target
     }
 
+    data class VersionSnapshot(val id: String, val file: File)
+
+    private fun sourceFiles(root: File): List<File> =
+        root.walkTopDown().filter { file ->
+            file.isFile && file.name != "alo-project.json" &&
+                !file.relativeTo(root).invariantSeparatorsPath.startsWith(".alo_versions/")
+        }.toList()
+
+    fun saveVersionSnapshot(project: Project): File {
+        val dir = File(project.root, ".alo_versions")
+        if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("Version history folder তৈরি হয়নি")
+        val snapshot = File(dir, "${System.currentTimeMillis()}.zip")
+        ZipOutputStream(FileOutputStream(snapshot)).use { out ->
+            sourceFiles(project.root).forEach { file ->
+                val relative = file.relativeTo(project.root).invariantSeparatorsPath
+                out.putNextEntry(ZipEntry(relative))
+                file.inputStream().use { it.copyTo(out) }
+                out.closeEntry()
+            }
+        }
+        dir.listFiles()?.filter { it.isFile && it.extension == "zip" }
+            ?.sortedByDescending { it.nameWithoutExtension.toLongOrNull() ?: 0L }
+            ?.drop(8)?.forEach { it.delete() }
+        return snapshot
+    }
+
+    fun versionHistory(project: Project): List<VersionSnapshot> {
+        val dir = File(project.root, ".alo_versions")
+        return dir.listFiles()?.filter { it.isFile && it.extension == "zip" }
+            ?.sortedByDescending { it.nameWithoutExtension.toLongOrNull() ?: 0L }
+            ?.map { VersionSnapshot(it.nameWithoutExtension, it) } ?: emptyList()
+    }
+
+    fun restoreVersion(project: Project, selected: VersionSnapshot): Project {
+        val versionsRoot = File(project.root, ".alo_versions").canonicalFile
+        val chosen = selected.file.canonicalFile
+        if (!chosen.path.startsWith(versionsRoot.path + File.separator) || !chosen.isFile) {
+            throw SecurityException("অবৈধ Version Snapshot")
+        }
+        val currentBackup = saveVersionSnapshot(project)
+        val stage = File(project.root.parentFile, ".${project.id}-restore-stage-${UUID.randomUUID()}")
+        val backupStage = File(project.root.parentFile, ".${project.id}-restore-backup-${UUID.randomUUID()}")
+        if (!stage.mkdirs() || !backupStage.mkdirs()) throw IllegalStateException("Restore staging folder তৈরি হয়নি")
+        fun extract(zip: File, destination: File): List<File> {
+            var total = 0L
+            val extracted = mutableListOf<File>()
+            ZipInputStream(zip.inputStream().buffered()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    val path = entry.name.replace('\\', '/')
+                    validatePath(path)
+                    val target = File(destination, path).canonicalFile
+                    if (!target.path.startsWith(destination.canonicalPath + File.separator)) throw SecurityException("Snapshot path নিরাপদ নয়")
+                    if (entry.isDirectory) target.mkdirs() else {
+                        target.parentFile?.mkdirs()
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > 1_500_000L) throw IllegalStateException("Snapshot ১.৫ MB সীমা ছাড়িয়েছে")
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                        extracted.add(target)
+                    }
+                    input.closeEntry()
+                }
+            }
+            return extracted
+        }
+        fun copyIntoRoot(files: List<File>, from: File) {
+            files.forEach { source ->
+                val relative = source.relativeTo(from).invariantSeparatorsPath
+                val target = targetFile(project.root, relative)
+                target.parentFile?.mkdirs()
+                source.copyTo(target, overwrite = true)
+            }
+        }
+        try {
+            val staged = extract(chosen, stage)
+            if (staged.isEmpty()) throw IllegalStateException("Version Snapshot ফাঁকা")
+            val rollback = extract(currentBackup, backupStage)
+            sourceFiles(project.root).forEach { it.delete() }
+            copyIntoRoot(staged, stage)
+            val metaFile = File(project.root, "alo-project.json")
+            val meta = try { JSONObject(metaFile.readText()) } catch (_: Exception) { JSONObject() }
+            meta.put("status", "version_restored").put("updated_at", System.currentTimeMillis())
+                .put("file_count", sourceFiles(project.root).size)
+            metaFile.writeText(meta.toString(2), Charsets.UTF_8)
+            return project.copy(files = sourceFiles(project.root))
+        } catch (e: Exception) {
+            sourceFiles(project.root).forEach { it.delete() }
+            copyIntoRoot(extract(currentBackup, backupStage), backupStage)
+            throw e
+        } finally {
+            stage.deleteRecursively()
+            backupStage.deleteRecursively()
+        }
+    }
+
     fun create(context: Context, title: String, kind: String, response: String,
                onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
         val (json, sources) = parseFiles(response)
@@ -81,7 +184,9 @@ object AloProjectEngine {
                     .put("created_at", System.currentTimeMillis()).put("file_count", written.size)
                     .put("status", "source_created").toString(2), Charsets.UTF_8)
             context.getSharedPreferences("alo", Context.MODE_PRIVATE).edit().putString("active_project_id", id).apply()
-            return Project(id, safeTitle, actualKind, base, written)
+            val created = Project(id, safeTitle, actualKind, base, written)
+            saveVersionSnapshot(created)
+            return created
         } catch (e: Exception) {
             base.deleteRecursively()
             throw e
@@ -91,7 +196,8 @@ object AloProjectEngine {
     fun update(context: Context, project: Project, response: String,
                onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
         val (_, sources) = parseFiles(response)
-        var total = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.sumOf { it.length() }
+        saveVersionSnapshot(project)
+        var total = sourceFiles(project.root).sumOf { it.length() }
         for (source in sources) {
             val target = targetFile(project.root, source.path)
             total += source.content.toByteArray(Charsets.UTF_8).size - if (target.exists()) target.length() else 0L
@@ -123,10 +229,10 @@ object AloProjectEngine {
                     throw IllegalStateException("নতুন ফাইল বসানো যায়নি: ${source.path}")
                 }
                 applied.add(target to saved)
-                val currentFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+                val currentFiles = sourceFiles(project.root)
                 onFileWritten?.invoke(project.copy(files = currentFiles), target, index + 1, sources.size)
             }
-            val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+            val allFiles = sourceFiles(project.root)
             val metaFile = File(project.root, "alo-project.json")
             val meta = try { JSONObject(metaFile.readText()) } catch (_: Exception) {
                 JSONObject().put("id", project.id).put("title", project.title).put("kind", project.kind)
@@ -160,7 +266,7 @@ object AloProjectEngine {
             ?.mapNotNull { dir ->
                 try {
                     val meta = JSONObject(File(dir, "alo-project.json").readText())
-                    val files = dir.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+                    val files = sourceFiles(dir)
                     Project(meta.optString("id", dir.name), meta.optString("title", "প্রজেক্ট"),
                         meta.optString("kind", "software"), dir, files)
                 } catch (_: Exception) { null }
@@ -285,7 +391,7 @@ class MainActivity : Activity() {
     }
 }
 """.trimIndent())
-        val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+        val allFiles = sourceFiles(project.root)
         val meta = try { JSONObject(File(project.root, "alo-project.json").readText()) } catch (_: Exception) {
             JSONObject().put("id", project.id).put("title", project.title).put("kind", project.kind)
         }
@@ -298,7 +404,7 @@ class MainActivity : Activity() {
     fun packageZip(project: Project): File {
         val zip = File(project.root.parentFile, project.id + ".zip")
         ZipOutputStream(FileOutputStream(zip)).use { out ->
-            project.root.walkTopDown().filter { it.isFile }.forEach { file ->
+            sourceFiles(project.root).forEach { file ->
                 val relative = file.relativeTo(project.root).invariantSeparatorsPath
                 out.putNextEntry(ZipEntry(relative))
                 file.inputStream().use { it.copyTo(out) }
