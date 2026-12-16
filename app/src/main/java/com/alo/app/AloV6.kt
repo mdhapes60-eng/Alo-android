@@ -289,7 +289,7 @@ ${project.files.take(18).joinToString("\n\n") { file ->
 শুধু JSON ফেরত দাও: {"files":[{"path":"relative/path","content":"সম্পূর্ণ সংশোধিত file"}]}
 ১–২০টি সম্পূর্ণ file; কোনো TODO, placeholder, lorem ipsum নয়; file path ../ ছাড়া; existing source features preserve করবে।
 """.trimIndent()
-                val fixed = ask(prompt, emptyList(), 7000)
+                val fixed = ask(prompt, emptyList(), 8000)
                 val repaired = AloProjectEngine.update(this, project, fixed) { partial, changed, index, total ->
                     ui.post { if (currentScreen == "work") updateLiveProjectViews(partial, changed, index, total) }
                 }
@@ -349,7 +349,7 @@ $logs
 শুধু JSON ফেরত দাও: {"files":[{"path":"existing/or/new/relative/path","content":"সম্পূর্ণ corrected file content"}]}
 ১–২০টি ফাইল; কোনো TODO/placeholder নয়; path relative, ../ নয়; সম্পূর্ণ compile-ready source।
 """.trimIndent()
-                            val fixed = ask(prompt, emptyList(), 6500)
+                            val fixed = ask(prompt, emptyList(), 8000)
                             val repaired = AloProjectEngine.update(this, project, fixed)
                             ui.post { recordWork("কোড মেরামত সম্পন্ন", "${repaired.files.size}টি source file সংশোধিত। দ্বিতীয় Build শুরু হচ্ছে।", 90); buildProjectApk(1) }
                         } catch (e: Exception) {
@@ -951,12 +951,14 @@ $logs
             val idea = prompt.text.toString().trim()
             if (idea.isBlank()) { toast("আগে তোমার আইডিয়া লিখো"); return@btn }
             val selected = modes[mode.selectedItemPosition]
-            val instruction = when (mode.selectedItemPosition) {
-                0 -> "তুমি একজন Android/Kotlin engineer। আইডিয়া অনুযায়ী Android app-এর feature list, screen flow, project structure, Kotlin/Gradle/Manifest code ও build steps দাও। বাস্তবে ফাইল বা APK তৈরি হয়েছে বলে দাবি করবে না।"
-                1 -> "তুমি একজন web developer। responsive website-এর complete HTML, CSS, JavaScript code, file structure ও free hosting steps দাও।"
-                2 -> "তুমি একজন game developer। game design, gameplay loop, scenes, assets list, project structure ও starter code দাও।"
-                else -> "তুমি একজন social media strategist। platform অনুযায়ী title, caption, topic ও প্রাসঙ্গিক hashtag তৈরি করো। মিথ্যা দাবি বা অপ্রাসঙ্গিক hashtag দেবে না।"
+            if (mode.selectedItemPosition in 0..2) {
+                val kind = when (mode.selectedItemPosition) { 0 -> "android"; 1 -> "website"; else -> "game" }
+                status.text = "⏳ $selected-এর প্রকৃত source file তৈরি হচ্ছে…"
+                generate.isEnabled = false
+                executeProjectRequest(idea, kind)
+                return@btn
             }
+            val instruction = "তুমি একজন social media strategist। platform অনুযায়ী title, caption, topic ও প্রাসঙ্গিক hashtag তৈরি করো। মিথ্যা দাবি বা অপ্রাসঙ্গিক hashtag দেবে না।"
             val userPrompt = "প্রজেক্টের ধরন: $selected\nব্যবহারকারীর আইডিয়া: $idea\nবাংলায় পরিষ্কারভাবে উত্তর দাও। প্রয়োজনীয় কোড code block-এ দাও।"
             status.text = "⏳ সংযুক্ত Groq / Gemini AI দিয়ে তৈরি হচ্ছে…"
             generate.isEnabled = false
@@ -2370,6 +2372,7 @@ $currentFiles
 - Website: index.html, style.css, app.js; mobile-first responsive layout, header, navigation, hero, প্রয়োজনীয় content sections, footer, accessible labels, working links/buttons, form validation এবং meaningful empty/error states। CSS/JS সঠিকভাবে link করো; offline preview-ও render হতে হবে।
 - Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17। MainActivity-তে requested feature-এর সম্পূর্ণ native UI, real click listeners, state updates, validation এবং প্রয়োজনীয় screen implement করো। একই feature-set-এর interactive visual mirror preview/index.html ও style.css দেবে।
 - Game/Quiz: playable HTML5 Canvas বা DOM game, game.js, style.css, preview/index.html; start screen, instructions, gameplay area, visible controls, score/progress, feedback, result/restart এবং touch + keyboard controls। Quiz হলে অন্তত ১০টি বাস্তব প্রশ্ন, প্রতিটি প্রশ্নে ৪টি selectable option, answer feedback, score, next question, progress indicator এবং result/restart screen থাকবে। কোনো প্রশ্ন/অপশন ফাঁকা বা placeholder নয়।
+- ব্যবহারকারী 3D/open-world/city simulator চাইলে শুধু quiz বা static demo বানাবে না। ফোনে চলার মতো lightweight WebGL/Canvas 3D prototype বানাবে: camera movement, walk/drive mode, touch joystick ও action buttons, ছোট কিন্তু playable city block, রাস্তা/বিল্ডিং/গাড়ি/চরিত্র, collision, minimap বা compass, day-night lighting এবং modular world-sector data structure। কোনো remote asset/CDN বাধ্যতামূলক করবে না; offline playable fallback রাখবে। স্পষ্টভাবে prototype scope জানাবে—একটি APK-তে সম্পূর্ণ GTA-scale world বা real multiplayer backend আছে বলে দাবি করবে না।
 - Counter app হলে শুরুতে সংখ্যা ০, দৃশ্যমান number display, আলাদা কার্যকর + ও − button এবং reset control; প্রতিটি tap-এ সংখ্যা বদলাবে।
 - request-এর সব feature-এর জন্য checklist ধরে implement করো। শেষে source audit করো: required files, non-empty UI, button handlers, mobile layout ও runtime error-এর সম্ভাবনা পরীক্ষা করে ঘাটতি থাকলে সংশোধন করো।
 - Game-এর জন্য playable preview বাধ্যতামূলক; Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
@@ -2380,7 +2383,7 @@ $currentFiles
                     workCodePathView?.text = "AI RESPONSE STREAM • provider থেকে লেখা আসছে"
                     workCodeView?.text = ""
                 }
-                val raw = ask(prompt, emptyList(), 6500) { piece ->
+                val raw = ask(prompt, emptyList(), 8000) { piece ->
                     ui.post {
                         if (currentScreen == "work") {
                             workCodeView?.append(piece)
