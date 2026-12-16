@@ -105,7 +105,7 @@ class AloCloudAccount(private val context: Context) {
 
     fun syncConversation(messages: List<Triple<String, String, Long>>) {
         if (currentUser()?.emailVerified != true || !isConfigured()) return
-        val snapshot = messages.takeLast(300).map { (role, text, at) ->
+        val snapshot = messages.takeLast(1000).map { (role, text, at) ->
             Triple(role, text.take(3000), at)
         }
         val chunks = snapshot.chunked(40)
@@ -171,7 +171,7 @@ class AloCloudAccount(private val context: Context) {
                     result.add(Triple(role, text, item.optLong("at")))
             }
         }
-        return result.takeLast(300)
+        return result.takeLast(1000)
     }
 
     private fun saveSession(response: JSONObject) {
