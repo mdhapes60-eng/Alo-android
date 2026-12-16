@@ -261,10 +261,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun repairProjectQuality(project: AloProjectEngine.Project, report: AloQualityInspector.Report,
+                                     callback: (Boolean, String) -> Unit) {
+        thread(name = "alo-quality-auto-repair") {
+            try {
+                val prompt = """
+তুমি ALO Quality Inspector-এর Auto Repair Agent।
+Project: ${project.title}
+Kind: ${project.kind}
+নিচের নির্দিষ্ট quality failures ঠিক করো; বিদ্যমান feature বা design বাদ দেবে না।
+Issues:
+${report.issues.joinToString("\n")}
+Source files:
+${project.files.take(18).joinToString("\n\n") { file ->
+    "===== " + file.relativeTo(project.root).invariantSeparatorsPath + " =====\n" +
+        AloProjectEngine.readFile(project, file)
+}}
+শুধু JSON ফেরত দাও: {"files":[{"path":"relative/path","content":"সম্পূর্ণ সংশোধিত file"}]}
+১–২০টি সম্পূর্ণ file; কোনো TODO, placeholder, lorem ipsum নয়; file path ../ ছাড়া; existing source features preserve করবে।
+""".trimIndent()
+                val fixed = ask(prompt, emptyList(), 7000)
+                val repaired = AloProjectEngine.update(this, project, fixed) { partial, changed, index, total ->
+                    ui.post { if (currentScreen == "work") updateLiveProjectViews(partial, changed, index, total) }
+                }
+                ui.post { callback(true, "AI repair-এ ${repaired.files.size}টি source file আপডেট হয়েছে। আবার Quality Test চলছে।") }
+            } catch (e: Exception) {
+                ui.post { callback(false, "AI Auto Repair ব্যর্থ: " + (e.message ?: "unknown").take(220)) }
+            }
+        }
+    }
+
     private fun buildProjectApk(repairAttempt: Int = 0) {
-        val project = AloProjectEngine.latest(this)
+        var project = AloProjectEngine.latest(this)
         if (project == null) { toast("আগে একটি Android project তৈরি করো"); return }
-        if (project.kind != "android" && project.kind != "game") { toast("Web project-এর APK build এখনো সমর্থিত নয়; ZIP export করো"); return }
+        if (project.kind != "android" && project.kind != "game") { toast("Web project-এর জন্য Free Website Publish ব্যবহার করো"); return }
+        if (project.kind == "game" &&
+            (!File(project.root, "settings.gradle.kts").exists() || !File(project.root, "app/build.gradle.kts").exists())) {
+            try {
+                project = AloProjectEngine.ensureAndroidWrapper(project)
+                recordWork("Game Android Wrapper", "HTML5 game-কে WebView Android app-এ প্যাক করা হয়েছে; এখন APK Build করা যাবে।", 35)
+            } catch (e: Exception) {
+                toast("Game APK প্রস্তুত হয়নি: " + (e.message ?: "").take(160))
+                return
+            }
+        }
+        val quality = AloQualityInspector.inspect(project)
+        recordWork("AI Quality Inspector", quality.summary(), if (quality.passed) 78 else 42)
+        if (!quality.passed) {
+            if (repairAttempt >= 1) {
+                toast("Quality Test এখনো পাস করেনি। Issues: " + quality.issues.take(2).joinToString("; ").take(150))
+                return
+            }
+            repairProjectQuality(project, quality) { ok, detail ->
+                recordWork("Quality Auto Repair", detail, if (ok) 70 else 45)
+                if (ok) buildProjectApk(repairAttempt + 1) else toast(detail.take(150))
+            }
+            return
+        }
         recordWork("Project APK Build", "GitHub Token দিয়ে আলাদা branch-এ source পাঠিয়ে Android Gradle Build শুরু হচ্ছে।", 80)
         AloProjectBuild.start(this, project, { stage -> ui.post { recordWork("Project Build", stage, 84) } }) { result ->
             ui.post {
@@ -2090,10 +2143,23 @@ $currentFiles
         }
     }
 
-    private fun publishWebsite() {
+    private fun publishWebsite(repairAttempt: Int = 0) {
         val project = AloProjectEngine.latest(this)
         if (project == null || project.kind != "website") {
             toast("আগে Website Creator দিয়ে একটি Website তৈরি করো")
+            return
+        }
+        val quality = AloQualityInspector.inspect(project)
+        recordWork("Website Quality Inspector", quality.summary(), if (quality.passed) 78 else 40)
+        if (!quality.passed) {
+            if (repairAttempt >= 1) {
+                toast("Website Quality Test পাস করেনি: " + quality.issues.take(2).joinToString("; ").take(150))
+                return
+            }
+            repairProjectQuality(project, quality) { ok, detail ->
+                recordWork("Website Auto Repair", detail, if (ok) 72 else 42)
+                if (ok) publishWebsite(repairAttempt + 1) else toast(detail.take(150))
+            }
             return
         }
         recordWork("Free Website Publish", "GitHub Pages-এ website deploy শুরু হচ্ছে।", 10)
