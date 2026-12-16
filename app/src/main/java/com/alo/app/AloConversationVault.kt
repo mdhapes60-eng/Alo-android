@@ -58,10 +58,11 @@ class AloConversationVault(context: Context, profileId: String = "guest") {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
             val encrypted = cipher.iv + cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
-            stream = file.startWrite()
-            stream.write(encrypted)
-            stream.fd.sync()
-            file.finishWrite(stream)
+            val output = file.startWrite()
+            stream = output
+            output.write(encrypted)
+            output.fd.sync()
+            file.finishWrite(output)
             true
         } catch (_: Exception) {
             if (stream != null) file.failWrite(stream)
