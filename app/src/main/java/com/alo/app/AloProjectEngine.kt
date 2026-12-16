@@ -5,57 +5,81 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * On-device project workspace. AI-produced files are validated, stored locally,
- * indexed and packaged without allowing path traversal outside the project root.
+ * On-device project workspace. All AI paths are validated before writes.
+ * Updates are staged and rolled back on failure so a bad response cannot
+ * leave a half-updated project on disk.
  */
 object AloProjectEngine {
     data class Project(val id: String, val title: String, val kind: String, val root: File, val files: List<File>)
 
-    fun create(context: Context, title: String, kind: String, response: String, onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
+    private data class SourceFile(val path: String, val content: String)
+
+    private fun parseFiles(response: String): Pair<JSONObject, List<SourceFile>> {
         val start = response.indexOf('{')
         val end = response.lastIndexOf('}')
         if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ project JSON পাওয়া যায়নি")
         val json = JSONObject(response.substring(start, end + 1))
-        val filesJson = json.optJSONArray("files") ?: throw IllegalArgumentException("প্রজেক্টে files তালিকা নেই")
-        if (filesJson.length() !in 1..20) throw IllegalArgumentException("প্রজেক্টে ১–২০টি ফাইল থাকতে হবে")
+        val array = json.optJSONArray("files") ?: throw IllegalArgumentException("প্রজেক্টে files তালিকা নেই")
+        if (array.length() !in 1..20) throw IllegalArgumentException("প্রজেক্টে ১–২০টি ফাইল থাকতে হবে")
+        val result = mutableListOf<SourceFile>()
+        val seen = mutableSetOf<String>()
+        var total = 0L
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: throw IllegalArgumentException("ফাইল #${i + 1} অবৈধ")
+            val path = item.optString("path").replace('\\\\', '/').trim()
+            val body = item.optString("content")
+            validatePath(path)
+            if (!seen.add(path)) throw IllegalArgumentException("একই ফাইল একাধিকবার এসেছে: $path")
+            if (body.isBlank()) throw IllegalArgumentException("খালি ফাইল গ্রহণ করা হয়নি: $path")
+            total += body.toByteArray(Charsets.UTF_8).size
+            if (total > 1_500_000L) throw IllegalArgumentException("প্রজেক্টের মোট source ১.৫ MB ছাড়িয়েছে")
+            result.add(SourceFile(path, body))
+        }
+        return json to result
+    }
+
+    private fun validatePath(path: String) {
+        if (path.isBlank() || path.startsWith("/") || path.split('/').any { it == ".." || it.isBlank() } ||
+            !path.matches(Regex("[A-Za-z0-9_./-]{1,180}"))) {
+            throw IllegalArgumentException("নিরাপত্তার জন্য অবৈধ ফাইল path বাতিল করা হয়েছে")
+        }
+    }
+
+    private fun targetFile(root: File, relative: String): File {
+        validatePath(relative)
+        val target = File(root, relative).canonicalFile
+        if (!target.path.startsWith(root.canonicalPath + File.separator)) throw SecurityException("প্রজেক্টের বাইরে ফাইল লেখা যাবে না")
+        return target
+    }
+
+    fun create(context: Context, title: String, kind: String, response: String,
+               onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
+        val (json, sources) = parseFiles(response)
         val id = System.currentTimeMillis().toString()
         val base = File(context.filesDir, "alo_projects/$id")
         if (!base.mkdirs() && !base.isDirectory) throw IllegalStateException("প্রজেক্ট ফোল্ডার তৈরি হয়নি")
         val written = mutableListOf<File>()
-        var total = 0L
         try {
-            for (i in 0 until filesJson.length()) {
-                val item = filesJson.optJSONObject(i) ?: continue
-                val relative = item.optString("path").replace('\\', '/').trim()
-                val content = item.optString("content")
-                if (relative.isBlank() || relative.startsWith("/") || relative.split('/').any { it == ".." || it.isBlank() }) {
-                    throw IllegalArgumentException("নিরাপত্তার জন্য অবৈধ ফাইল path বাতিল করা হয়েছে")
-                }
-                if (!relative.matches(Regex("[A-Za-z0-9_./-]{1,180}"))) throw IllegalArgumentException("ফাইলের নামে অসমর্থিত অক্ষর আছে")
-                if (content.isBlank()) throw IllegalArgumentException("খালি ফাইল গ্রহণ করা হয়নি: $relative")
-                total += content.toByteArray(Charsets.UTF_8).size
-                if (total > 1_500_000L) throw IllegalArgumentException("প্রজেক্টের মোট source ১.৫ MB ছাড়িয়েছে")
-                val target = File(base, relative).canonicalFile
-                if (!target.path.startsWith(base.canonicalPath + File.separator)) throw IllegalArgumentException("প্রজেক্টের বাইরে ফাইল লেখা যাবে না")
+            sources.forEachIndexed { index, source ->
+                val target = targetFile(base, source.path)
                 target.parentFile?.mkdirs()
-                target.writeText(content, Charsets.UTF_8)
+                target.writeText(source.content, Charsets.UTF_8)
                 written.add(target)
-                val partial = Project(id, title.take(100), kind, base, written.toList())
-                onFileWritten?.invoke(partial, target, written.size, filesJson.length())
+                val partial = Project(id, json.optString("project_name", title).take(100),
+                    safeKind(json.optString("kind", kind), kind), base, written.toList())
+                onFileWritten?.invoke(partial, target, index + 1, sources.size)
             }
-            if (written.isEmpty()) throw IllegalArgumentException("কোনো source file তৈরি হয়নি")
-            val safeTitle = title.take(100)
-            val actualKind = json.optString("kind", kind).lowercase().let {
-                if (it in setOf("website", "android", "game", "software")) it else kind
-            }
-            val meta = JSONObject().put("id", id).put("title", safeTitle)
-                .put("kind", actualKind).put("created_at", System.currentTimeMillis())
-                .put("file_count", written.size).put("status", "source_created")
-            File(base, "alo-project.json").writeText(meta.toString(2), Charsets.UTF_8)
+            val safeTitle = json.optString("project_name", title).take(100).ifBlank { title.take(100) }
+            val actualKind = safeKind(json.optString("kind", kind), kind)
+            File(base, "alo-project.json").writeText(
+                JSONObject().put("id", id).put("title", safeTitle).put("kind", actualKind)
+                    .put("created_at", System.currentTimeMillis()).put("file_count", written.size)
+                    .put("status", "source_created").toString(2), Charsets.UTF_8)
             return Project(id, safeTitle, actualKind, base, written)
         } catch (e: Exception) {
             base.deleteRecursively()
@@ -63,45 +87,76 @@ object AloProjectEngine {
         }
     }
 
-
-    fun update(context: Context, project: Project, response: String, onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
-        val start = response.indexOf('{')
-        val end = response.lastIndexOf('}')
-        if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ update JSON পাওয়া যায়নি")
-        val json = JSONObject(response.substring(start, end + 1))
-        val filesJson = json.optJSONArray("files") ?: throw IllegalArgumentException("update JSON-এ files নেই")
-        if (filesJson.length() !in 1..20) throw IllegalArgumentException("update-এ ১–২০টি ফাইল থাকতে হবে")
+    fun update(context: Context, project: Project, response: String,
+               onFileWritten: ((Project, File, Int, Int) -> Unit)? = null): Project {
+        val (_, sources) = parseFiles(response)
         var total = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.sumOf { it.length() }
-        val touched = mutableSetOf<String>()
-        for (i in 0 until filesJson.length()) {
-            val item = filesJson.optJSONObject(i) ?: continue
-            val relative = item.optString("path").replace('\\', '/').trim()
-            val content = item.optString("content")
-            if (relative.isBlank() || relative.startsWith("/") || relative.split('/').any { it == ".." || it.isBlank() } ||
-                !relative.matches(Regex("[A-Za-z0-9_./-]{1,180}"))) throw IllegalArgumentException("Update-এ অবৈধ ফাইল path")
-            if (content.isBlank()) throw IllegalArgumentException("খালি ফাইল update করা যাবে না: " + relative)
-            if (!touched.add(relative)) throw IllegalArgumentException("একই ফাইল একাধিকবার এসেছে: " + relative)
-            val target = File(project.root, relative).canonicalFile
-            if (!target.path.startsWith(project.root.canonicalPath + File.separator)) throw SecurityException("প্রজেক্টের বাইরে লেখা যাবে না")
-            total += content.toByteArray(Charsets.UTF_8).size - if (target.exists()) target.length() else 0L
-            if (total > 1_500_000L) throw IllegalArgumentException("আপডেটের পর source ১.৫ MB ছাড়াবে")
-            target.parentFile?.mkdirs()
-            target.writeText(content, Charsets.UTF_8)
-            val partialFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
-            onFileWritten?.invoke(project.copy(files = partialFiles), target, i + 1, filesJson.length())
+        for (source in sources) {
+            val target = targetFile(project.root, source.path)
+            total += source.content.toByteArray(Charsets.UTF_8).size - if (target.exists()) target.length() else 0L
         }
-        val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
-        if (allFiles.isEmpty()) throw IllegalStateException("Update-এর পর কোনো source নেই")
-        val metaFile = File(project.root, "alo-project.json")
-        val meta = JSONObject(metaFile.readText()).put("updated_at", System.currentTimeMillis())
-            .put("file_count", allFiles.size).put("status", "source_updated")
-        metaFile.writeText(meta.toString(2), Charsets.UTF_8)
-        return project.copy(files = allFiles)
+        if (total > 1_500_000L) throw IllegalArgumentException("আপডেটের পর source ১.৫ MB ছাড়াবে")
+
+        val nonce = UUID.randomUUID().toString()
+        val staging = File(project.root.parentFile, ".${project.id}-stage-$nonce")
+        val backup = File(project.root.parentFile, ".${project.id}-backup-$nonce")
+        if (!staging.mkdirs() || !backup.mkdirs()) throw IllegalStateException("Update staging directory তৈরি হয়নি")
+        val applied = mutableListOf<Pair<File, File?>>()
+        try {
+            sources.forEach { source ->
+                val staged = File(staging, source.path)
+                staged.parentFile?.mkdirs()
+                staged.writeText(source.content, Charsets.UTF_8)
+            }
+            sources.forEachIndexed { index, source ->
+                val target = targetFile(project.root, source.path)
+                val staged = File(staging, source.path)
+                val saved = if (target.exists()) File(backup, source.path).also { it.parentFile?.mkdirs() } else null
+                if (saved != null && !target.renameTo(saved)) throw IllegalStateException("পুরোনো ফাইল backup করা যায়নি: ${source.path}")
+                if (!target.parentFile!!.exists() && !target.parentFile!!.mkdirs()) {
+                    if (saved != null) saved.renameTo(target)
+                    throw IllegalStateException("ফোল্ডার তৈরি হয়নি: ${source.path}")
+                }
+                if (!staged.renameTo(target)) {
+                    if (saved != null) saved.renameTo(target)
+                    throw IllegalStateException("নতুন ফাইল বসানো যায়নি: ${source.path}")
+                }
+                applied.add(target to saved)
+                val currentFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+                onFileWritten?.invoke(project.copy(files = currentFiles), target, index + 1, sources.size)
+            }
+            val allFiles = project.root.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
+            val metaFile = File(project.root, "alo-project.json")
+            val meta = try { JSONObject(metaFile.readText()) } catch (_: Exception) {
+                JSONObject().put("id", project.id).put("title", project.title).put("kind", project.kind)
+            }
+            meta.put("updated_at", System.currentTimeMillis()).put("file_count", allFiles.size).put("status", "source_updated")
+            metaFile.writeText(meta.toString(2), Charsets.UTF_8)
+            return project.copy(files = allFiles)
+        } catch (e: Exception) {
+            applied.asReversed().forEach { (target, saved) ->
+                target.delete()
+                if (saved != null && saved.exists()) {
+                    target.parentFile?.mkdirs()
+                    saved.renameTo(target)
+                }
+            }
+            throw e
+        } finally {
+            staging.deleteRecursively()
+            backup.deleteRecursively()
+        }
+    }
+
+    private fun safeKind(value: String, fallback: String): String {
+        val normalized = value.lowercase()
+        return if (normalized in setOf("website", "android", "game", "software")) normalized else fallback
     }
 
     fun latest(context: Context): Project? {
         val parent = File(context.filesDir, "alo_projects")
-        val dir = parent.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name.toLongOrNull() ?: 0L } ?: return null
+        val dir = parent.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.maxByOrNull { it.name.toLongOrNull() ?: 0L } ?: return null
         val meta = try { JSONObject(File(dir, "alo-project.json").readText()) } catch (_: Exception) { return null }
         val files = dir.walkTopDown().filter { it.isFile && it.name != "alo-project.json" }.toList()
         return Project(meta.optString("id", dir.name), meta.optString("title", "প্রজেক্ট"),
@@ -124,27 +179,41 @@ object AloProjectEngine {
 
     fun readFile(project: Project, file: File): String {
         if (!file.canonicalPath.startsWith(project.root.canonicalPath + File.separator)) throw SecurityException("অবৈধ project file")
-        return file.readText(Charsets.UTF_8).take(12000)
+        return file.readText(Charsets.UTF_8).take(60000)
     }
 
     fun previewHtml(project: Project): String? {
-        val file = project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("index.html", true) }
+        val htmlFile = project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("index.html", true) }
             ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("preview/index.html", true) }
             ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("www/index.html", true) }
             ?: return null
-        var html = readFile(project, file)
-        val css = project.files.firstOrNull { it.name.equals("style.css", true) || it.name.equals("preview.css", true) }?.let { readFile(project, it) }
-        val js = project.files.firstOrNull { it.name.equals("app.js", true) }
-            ?: project.files.firstOrNull { it.name.equals("game.js", true) }
-            ?: project.files.firstOrNull { it.name.equals("preview.js", true) }
-        if (!css.isNullOrBlank()) {
-            html = html.replace(Regex("<link[^>]+href=[\"']style\\.css[\"'][^>]*>", RegexOption.IGNORE_CASE),
-                "<style>\n$css\n</style>")
+        var html = readFile(project, htmlFile)
+        val htmlPath = htmlFile.relativeTo(project.root).invariantSeparatorsPath
+        val parent = htmlPath.substringBeforeLast('/', "").let { if (it.isBlank()) "" else "$it/" }
+        fun findLocal(reference: String): File? {
+            val clean = reference.substringBefore('?').substringBefore('#')
+            if (clean.isBlank() || clean.startsWith("http:", true) || clean.startsWith("https:", true) ||
+                clean.startsWith("data:", true) || clean.startsWith("//")) return null
+            val joined = (parent + clean).split('/')
+            val normalized = ArrayDeque<String>()
+            joined.forEach { part ->
+                when (part) { "", "." -> Unit; ".." -> if (normalized.isNotEmpty()) normalized.removeLast(); else -> normalized.addLast(part) }
+            }
+            val relative = normalized.joinToString("/")
+            return project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals(relative, true) }
         }
-        if (js != null) {
-            val source = readFile(project, js).replace("</script>", "<\\/script>", ignoreCase = true)
-            html = html.replace(Regex("<script[^>]+src=[\"'](?:app|game)\\.js[\"'][^>]*>\\s*</script>", RegexOption.IGNORE_CASE),
-                "<script>\n$source\n</script>")
+        val linkRegex = Regex("<link\\b([^>]*?)href=[\"']([^\"']+)[\"']([^>]*)>", RegexOption.IGNORE_CASE)
+        html = linkRegex.replace(html) { match ->
+            val asset = findLocal(match.groupValues[2])
+            if (asset != null && asset.extension.equals("css", true)) "<style>\\n${readFile(project, asset)}\\n</style>" else match.value
+        }
+        val scriptRegex = Regex("<script\\b([^>]*?)src=[\"']([^\"']+)[\"']([^>]*)>\\s*</script>", RegexOption.IGNORE_CASE)
+        html = scriptRegex.replace(html) { match ->
+            val asset = findLocal(match.groupValues[2])
+            if (asset != null && asset.extension.equals("js", true)) {
+                val source = readFile(project, asset).replace("</script>", "<\\\\/script>", ignoreCase = true)
+                "<script>\\n$source\\n</script>"
+            } else match.value
         }
         return html
     }
