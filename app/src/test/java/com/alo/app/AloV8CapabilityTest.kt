@@ -44,6 +44,8 @@ class AloCapabilityCatalogTest {
         assertTrue(text.contains("GitHub Actions workflow"))
         assertTrue(text.contains("ব্যবহারকারী নিজে Send করবেন"))
         assertTrue(text.contains("অ্যাপ নিজে Send করবে না"))
+        assertTrue(text.contains("ব্যক্তিগত security-question challenge এই build-এ নেই"))
+        assertTrue(text.contains("server-side authorization নয়"))
     }
 }
 
