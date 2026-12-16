@@ -41,6 +41,8 @@ class AloCloudAccount(private val context: Context) {
     fun configure(key: String, projectId: String) {
         require(key.trim().length >= 20) { "Firebase Web API Key সঠিক নয়" }
         require(projectId.trim().matches(Regex("[a-z0-9][a-z0-9-]{4,28}[a-z0-9]"))) { "Firebase Project ID সঠিক নয়" }
+        val previousProject = prefs.getString("firebase_project_id", "").orEmpty()
+        if (previousProject.isNotBlank() && previousProject != projectId.trim()) signOut()
         AloSecrets.put(context, "firebase_api_key", key.trim())
         prefs.edit().putString("firebase_project_id", projectId.trim()).apply()
     }
