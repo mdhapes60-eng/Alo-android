@@ -112,6 +112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var workCodeHost: LinearLayout? = null
     private var workPreviewHost: LinearLayout? = null
     private var workCodePathView: TextView? = null
+    private var workCodeCurrentFile: File? = null
     private var workPreviewStatus: TextView? = null
     private var workCodeView: TextView? = null
     private var workPreviewWeb: android.webkit.WebView? = null
@@ -393,7 +394,7 @@ $logs
         if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
         content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
         workStageView = null; workProgressView = null; workProgressLabel = null; workFeedView = null
-        workCodeHost = null; workPreviewHost = null; workCodePathView = null; workPreviewStatus = null; workCodeView = null; workPreviewWeb = null
+        workCodeHost = null; workPreviewHost = null; workCodePathView = null; workCodeCurrentFile = null; workPreviewStatus = null; workCodeView = null; workPreviewWeb = null
         content.addView(when (t) {
             "chat" -> chatView()
             "history" -> historyView()
@@ -511,6 +512,7 @@ $logs
 
         body.addView(card().apply {
             addView(tv("LIVE CODE • যে ফাইল তৈরি হচ্ছে", 13f, 0xFFBDA8FF.toInt(), true))
+            addView(btn("✏ Current File Edit") { editCurrentProjectFile() }, lp(5))
             val path = tv("ফাইল আসার অপেক্ষায়…", 11f, MUT)
             workCodePathView = path
             addView(path, lp(3))
@@ -554,6 +556,45 @@ $logs
         return root
     }
 
+    private fun editCurrentProjectFile() {
+        val project = AloProjectEngine.latest(this) ?: run { toast("Project পাওয়া যায়নি"); return }
+        val file = workCodeCurrentFile ?: project.files.lastOrNull() ?: run { toast("Edit করার file নেই"); return }
+        try {
+            if (!file.canonicalPath.startsWith(project.root.canonicalPath + File.separator)) {
+                throw SecurityException("Project-এর বাইরের file edit করা যাবে না")
+            }
+            val editor = EditText(this).apply {
+                setText(AloProjectEngine.readFile(project, file))
+                setTextColor(TX)
+                setHintTextColor(MUT)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                minLines = 14
+                gravity = Gravity.TOP
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = bg(0xFF100B19.toInt(), 10)
+            }
+            val scroll = ScrollView(this).apply { addView(editor) }
+            AlertDialog.Builder(this).setTitle("Edit • " + file.name).setView(scroll)
+                .setPositiveButton("Save Source") { _, _ ->
+                    try {
+                        val updated = editor.text.toString()
+                        if (updated.isBlank() || updated.toByteArray(Charsets.UTF_8).size > 1_500_000) {
+                            throw IllegalArgumentException("File খালি বা ১.৫ MB-এর বেশি হতে পারবে না")
+                        }
+                        file.writeText(updated, Charsets.UTF_8)
+                        val latest = AloProjectEngine.latest(this) ?: project
+                        recordWork("Source file saved", file.relativeTo(project.root).invariantSeparatorsPath + " আপডেট হয়েছে।", 80)
+                        updateLiveProjectViews(latest, file, latest.files.indexOf(file).coerceAtLeast(1), latest.files.size)
+                        toast("Source file সেভ হয়েছে; Preview আপডেট করা হয়েছে")
+                    } catch (e: Exception) { toast("File সেভ হয়নি: " + (e.message ?: "").take(160)) }
+                }.setNegativeButton("বাতিল", null).show()
+        } catch (e: Exception) { toast("Editor খোলা যায়নি: " + (e.message ?: "").take(120)) }
+    }
+
     private fun updateLiveProjectViews(project: AloProjectEngine.Project, changedFile: File?, index: Int, total: Int) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             ui.post { updateLiveProjectViews(project, changedFile, index, total) }
@@ -562,6 +603,7 @@ $logs
         val file = changedFile ?: project.files.lastOrNull()
         if (file != null) {
             val relative = file.relativeTo(project.root).invariantSeparatorsPath
+            workCodeCurrentFile = file
             workCodePathView?.text = "$relative • ফাইল $index/$total"
             workCodeView?.text = try { AloProjectEngine.readFile(project, file) } catch (e: Exception) { "ফাইল পড়া যায়নি: ${e.message}" }
         }
