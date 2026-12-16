@@ -581,6 +581,11 @@ $logs
             val status = tv("প্রজেক্টের Preview প্রস্তুত হচ্ছে…", 11f, MUT)
             workPreviewStatus = status
             addView(status, lp(3))
+            addView(btn("↻ Preview আবার চালাও", CARD) {
+                val latest = AloProjectEngine.latest(this@MainActivity)
+                if (latest == null) status.text = "কোনো project পাওয়া যায়নি"
+                else updateLiveProjectViews(latest, latest.files.lastOrNull(), latest.files.size, latest.files.size)
+            }, lp(4))
             val host = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             workPreviewHost = host
             addView(host, lp(5))
@@ -712,7 +717,37 @@ $logs
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(BG)
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                        if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                            workPreviewStatus?.text = "Preview JavaScript error: " + message.message().take(140)
+                        }
+                        return true
+                    }
+                }
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                        super.onPageFinished(view, url)
+                        view.evaluateJavascript("(function(){var b=document.body;return JSON.stringify({text:b?(b.innerText||'').trim().length:0,children:b?b.children.length:0,html:b?b.innerHTML.length:0})})()") { value ->
+                            if (currentScreen == "work") {
+                                if (value.contains("\\"text\\":0") && value.contains("\\"children\\":0")) {
+                                    workPreviewStatus?.text = "Preview load হয়েছে, কিন্তু page content ফাঁকা। Source/JavaScript পরীক্ষা করে Reload করো।"
+                                } else {
+                                    workPreviewStatus?.text = "Preview চালু • source থেকে page render হয়েছে"
+                                }
+                            }
+                        }
+                    }
+                    override fun onReceivedError(
+                        view: android.webkit.WebView,
+                        request: android.webkit.WebResourceRequest,
+                        error: android.webkit.WebResourceError
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request.isForMainFrame) workPreviewStatus?.text = "Preview load error: " + error.description.toString().take(120)
+                    }
+                }
                 loadDataWithBaseURL("https://alo.local/", html, "text/html", "UTF-8", null)
             }
             workPreviewWeb = web
