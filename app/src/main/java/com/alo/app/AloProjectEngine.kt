@@ -288,6 +288,7 @@ object AloProjectEngine {
         if (File(project.root, "settings.gradle.kts").exists() &&
             File(project.root, "app/build.gradle.kts").exists()) return project
         if (project.kind != "game") throw IllegalArgumentException("এই প্রজেক্টে Android Gradle structure নেই")
+        saveVersionSnapshot(project)
         val selected = project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("index.html", true) }
             ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("preview/index.html", true) }
             ?: project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals("www/index.html", true) }
