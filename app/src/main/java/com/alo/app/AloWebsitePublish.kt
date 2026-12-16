@@ -60,7 +60,7 @@ object AloWebsitePublish {
                     entries.put(JSONObject().put("path", "sites/${project.id}/$relative")
                         .put("mode", "100644").put("type", "blob").put("sha", blob.getString("sha")))
                     count++
-                    onProgress("Website file upload প্রস্তুত: $countটি")
+                    onProgress("Website file upload প্রস্তুত: ${count}টি")
                 }
                 if (count == 0) throw IllegalStateException("Publish করার মতো Website file নেই")
                 val tree = request("POST", "$API/git/trees", token,
