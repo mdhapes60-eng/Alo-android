@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NameStylistBD – Professional Bangla Name Styling</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="site-header">
+        <div class="logo">NameStylistBD</div>
+        <nav class="nav" aria-label="Primary navigation">
+            <ul id="navList" class="nav-list" aria-hidden="true">
+                <li><a href="#hero" class="nav-link">Home</a></li>
+                <li><a href="#services" class="nav-link">Services</a></li>
+                <li><a href="#portfolio" class="nav-link">Portfolio</a></li>
+                <li><a href="#contact" class="nav-link">Contact</a></li>
+            </ul>
+            <button class="nav-toggle" aria-label="Toggle navigation" aria-controls="navList" aria-expanded="false">&#9776;</button>
+        </nav>
+    </header>
+
+    <!-- Hero Section -->
+    <section id="hero" class="hero">
+        <div class="hero-content">
+            <h1>Transform Your Name into Art</h1>
+            <p>Professional Bangla calligraphy, digital lettering, and branding for individuals and businesses.</p>
+            <button id="ctaBtn" class="btn-primary" type="button">Explore Services</button>
+        </div>
+    </section>
+
+    <!-- Services Section -->
+    <section id="services" class="section services">
+        <h2 class="section-title">Our Services</h2>
+        <div class="cards">
+            <article class="card">
+                <h3>Hand‑drawn Calligraphy</h3>
+                <p>Custom hand‑written Bangla names for wedding invitations, certificates, and gifts.</p>
+                <button class="btn-secondary service-btn" data-service="calligraphy" type="button">Learn More</button>
+            </article>
+            <article class="card">
+                <h3>Digital Lettering</h3>
+                <p>High‑resolution vector logos ready for print or web use.</p>
+                <button class="btn-secondary service-btn" data-service="digital" type="button">Learn More</button>
+            </article>
+            <article class="card">
+                <h3>Brand Identity</h3>
+                <p>Full branding packages – from name styling to complete visual identity.</p>
+                <button class="btn-secondary service-btn" data-service="brand" type="button">Learn More</button>
+            </article>
+        </div>
+    </section>
+
+    <!-- Portfolio Section -->
+    <section id="portfolio" class="section portfolio">
+        <h2 class="section-title">Portfolio</h2>
+        <div class="gallery">
+            <figure class="gallery-item">
+                <img src="https://via.placeholder.com/300x200?text=Sample+1" alt="Sample calligraphy work">
+                <figcaption>Elegant wedding invitation</figcaption>
+            </figure>
+            <figure class="gallery-item">
+                <img src="https://via.placeholder.com/300x200?text=Sample+2" alt="Sample digital lettering">
+                <figcaption>Modern corporate logo</figcaption>
+            </figure>
+            <figure class="gallery-item">
+                <img src="https://via.placeholder.com/300x200?text=Sample+3" alt="Sample branding">
+                <figcaption>Complete brand kit</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section id="contact" class="section contact">
+        <h2 class="section-title">Get In Touch</h2>
+        <form id="contactForm" novalidate>
+            <div class="form-group">
+                <label for="name">Name</label>
+                <input type="text" id="name" name="name" required aria-required="true" />
+                <span class="error" id="error-name" role="alert"></span>
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" required aria-required="true" />
+                <span class="error" id="error-email" role="alert"></span>
+            </div>
+            <div class="form-group">
+                <label for="message">Message</label>
+                <textarea id="message" name="message" rows="4" required aria-required="true"></textarea>
+                <span class="error" id="error-message" role="alert"></span>
+            </div>
+            <button type="submit" class="btn-primary">Send Message</button>
+            <div class="form-status" id="formStatus" role="status"></div>
+        </form>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <p>&copy; 2024 NameStylistBD. All rights reserved.</p>
+        <nav class="footer-nav" aria-label="Footer navigation">
+            <a href="#hero">Home</a>
+            <a href="#services">Services</a>
+            <a href="#portfolio">Portfolio</a>
+            <a href="#contact">Contact</a>
+        </nav>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
