@@ -1290,7 +1290,7 @@ $logs
                 ui.post {
                     if (remote.isNotEmpty()) {
                         val merged = (chat.map { Triple(it.r, it.t, it.at) } + remote)
-                            .distinctBy { "${it.first}|${it.second}|${it.third}" }.sortedBy { it.third }.takeLast(300)
+                            .distinctBy { "${it.first}|${it.second}|${it.third}" }.sortedBy { it.third }.takeLast(1000)
                         chat.clear(); merged.forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
                         ctx = chat.size; saveChat()
                         if (currentScreen == "chat") show("chat")
@@ -1442,37 +1442,42 @@ $logs
     private fun conversationVault() = AloConversationVault(this, conversationProfile())
     private val cloudAccount by lazy { AloCloudAccount(this) }
     private fun loadChat() {
-        var loaded = false
         val profile = conversationProfile()
         val key = "chat_$profile"
         val legacy = if (profile == "guest") p.getString("chat", "[]") else "[]"
+        val restored = mutableListOf<Triple<String, String, Long>>()
         try {
             val a = JSONArray(p.getString(key, legacy))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                chat.add(Msg(o.getString("r"), o.getString("t"), o.getLong("at")))
+                restored.add(Triple(o.getString("r"), o.getString("t"), o.getLong("at")))
             }
-            loaded = chat.isNotEmpty()
         } catch (e: Exception) {}
-        if (!loaded) {
-            conversationVault().load().forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
-            if (chat.isNotEmpty()) {
-                val restored = JSONArray()
-                chat.forEach { restored.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
-                p.edit().putString(key, restored.toString()).apply()
-                if (profile == "guest") p.edit().putString("chat", restored.toString()).apply()
+        val backup = conversationVault().load()
+        val merged = (backup + restored).distinctBy { "${it.first}|${it.second}|${it.third}" }
+            .sortedBy { it.third }.takeLast(1000)
+        chat.clear()
+        merged.forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
+        if (chat.isNotEmpty()) {
+            val recent = JSONArray()
+            merged.takeLast(300).forEach { (role, text, at) ->
+                recent.put(JSONObject().put("r", role).put("t", text).put("at", at))
             }
+            p.edit().putString(key, recent.toString()).apply()
+            if (profile == "guest") p.edit().putString("chat", recent.toString()).apply()
         }
         ctx = chat.size
     }
     private fun saveChat() {
-        while (chat.size > 300) { chat.removeAt(0); if (ctx > 0) ctx-- }
-        val a = JSONArray()
-        chat.forEach { a.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
+        while (chat.size > 1000) { chat.removeAt(0); if (ctx > 0) ctx-- }
         val profile = conversationProfile()
-        p.edit().putString("chat_$profile", a.toString()).apply()
-        if (profile == "guest") p.edit().putString("chat", a.toString()).apply()
         val snapshot = chat.map { Triple(it.r, it.t, it.at) }
+        val recent = JSONArray()
+        snapshot.takeLast(300).forEach { (role, text, at) ->
+            recent.put(JSONObject().put("r", role).put("t", text).put("at", at))
+        }
+        p.edit().putString("chat_$profile", recent.toString()).apply()
+        if (profile == "guest") p.edit().putString("chat", recent.toString()).apply()
         conversationVault().save(snapshot)
         if (profile != "guest") cloudAccount.syncConversation(snapshot)
     }
