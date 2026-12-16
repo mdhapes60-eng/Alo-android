@@ -94,7 +94,22 @@ object AloWebsitePublish {
                     if (attempt % 3 == 0) onProgress("GitHub Pages deploy status পরীক্ষা হচ্ছে…")
                 }
                 val site = baseUrl.trimEnd('/') + "/sites/${project.id}/"
-                callback("WEBSITE_URL=$site\nPAGES_STATUS=${if (built) "built" else "deploying"}")
+                var publiclyVerified = false
+                if (built) {
+                    try {
+                        val check = URL(site).openConnection() as HttpURLConnection
+                        check.requestMethod = "GET"
+                        check.connectTimeout = 12000
+                        check.readTimeout = 12000
+                        check.instanceFollowRedirects = true
+                        check.setRequestProperty("Cache-Control", "no-cache")
+                        val code = check.responseCode
+                        val html = if (code in 200..299) check.inputStream.bufferedReader().use { it.readText().take(12000) } else ""
+                        publiclyVerified = code in 200..299 && Regex("<html\\b|<!doctype\\s+html", RegexOption.IGNORE_CASE).containsMatchIn(html)
+                        check.disconnect()
+                    } catch (_: Exception) { publiclyVerified = false }
+                }
+                callback("WEBSITE_URL=$site\nPAGES_STATUS=${if (built && publiclyVerified) "built" else "deploying"}")
             } catch (e: Exception) {
                 callback("WEBSITE_PUBLISH_FAILED=" + (e.message ?: "অজানা Publish error").take(900))
             }
