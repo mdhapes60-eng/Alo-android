@@ -1,7 +1,7 @@
 /* Reset & basic typography */
 * { margin:0; padding:0; box-sizing:border-box; }
-html { font-size: 16px; }
-body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height:1.6; color:#333; background:#f9f9f9; }
+html { font-size:16px; }
+body { font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height:1.6; color:#333; background:#f9f9f9; }
 
 /* Layout helpers */
 .container { width:90%; max-width:1200px; margin:auto; }
@@ -38,6 +38,16 @@ form { display:grid; gap:1rem; max-width:600px; margin:auto; }
 
 .preview-container { margin-top:2rem; display:flex; justify-content:center; }
 #bannerCanvas { border:2px solid #ddd; border-radius:8px; background:#fff; }
+
+/* Gallery */
+.gallery-section { padding:2rem 1rem; background:#fafafa; }
+.gallery-section h2 { text-align:center; margin-bottom:0.5rem; }
+.gallery-section p { text-align:center; margin-bottom:1.5rem; color:#555; }
+.gallery-grid { display:grid; gap:1.5rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); max-width:900px; margin:auto; }
+.gallery-card { background:#fff; border:1px solid #e0e0e0; border-radius:8px; padding:1rem; text-align:center; box-shadow:0 2px 4px rgba(0,0,0,0.05); }
+.gallery-card canvas { border:1px solid #ccc; border-radius:4px; margin-bottom:0.75rem; }
+.gallery-card button { background:#28a745; color:#fff; border:none; border-radius:4px; padding:0.5rem 1rem; cursor:pointer; font-size:0.9rem; }
+.gallery-card button:hover { background:#218838; }
 
 /* About */
 .about-section { background:#f1f1f1; padding:2rem 1rem; text-align:center; }
