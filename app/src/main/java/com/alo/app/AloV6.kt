@@ -821,7 +821,7 @@ $logs
             row("পিচ ও গতি", "পিচ বাড়ালে গলা সরু ও মেয়েলি হয়") { tuneDialog() },
             row("আলোর মুড", p.getString("mood", "রোমান্টিক") ?: "") { moodDialog() },
             row("স্মৃতি", "${(memList() + v7.memories()).distinct().size}টি তথ্য। দেখো বা মুছো") { memDialog() },
-            row("সব চ্যাট মুছুন", "হিস্ট্রি ও কথোপকথন") { chat.clear(); ctx = 0; saveChat(); toast("মুছে গেছে") },
+            row("সব চ্যাট মুছুন", "হিস্ট্রি ও Cloud Memory") { confirmClearChat() },
             row("আলো সম্পর্কে", "বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই কর্তৃক নির্মিত") {})
         if (cloudAccount.isAdmin()) views.add(row("👑 Admin Dashboard", "শুধু verified owner account-এর জন্য") { show("admin") })
         return page(*views.toTypedArray())
