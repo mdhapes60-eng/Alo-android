@@ -282,12 +282,12 @@ Kind: ${project.kind}
 Issues:
 ${report.issues.joinToString("\n")}
 Source files:
-${project.files.take(18).joinToString("\n\n") { file ->
+${project.files.take(24).joinToString("\n\n") { file ->
     "===== " + file.relativeTo(project.root).invariantSeparatorsPath + " =====\n" +
         AloProjectEngine.readFile(project, file)
 }}
 শুধু JSON ফেরত দাও: {"files":[{"path":"relative/path","content":"সম্পূর্ণ সংশোধিত file"}]}
-১–২০টি সম্পূর্ণ file; কোনো TODO, placeholder, lorem ipsum নয়; file path ../ ছাড়া; existing source features preserve করবে।
+১–২৪টি সম্পূর্ণ file; কোনো TODO, placeholder, lorem ipsum নয়; file path ../ ছাড়া; existing source features preserve করবে।
 """.trimIndent()
                 val fixed = ask(prompt, emptyList(), 8000)
                 val repaired = AloProjectEngine.update(this, project, fixed) { partial, changed, index, total ->
@@ -347,7 +347,7 @@ ${project.files.joinToString("\n\n") { file -> "===== " + file.relativeTo(projec
 Build logs:
 $logs
 শুধু JSON ফেরত দাও: {"files":[{"path":"existing/or/new/relative/path","content":"সম্পূর্ণ corrected file content"}]}
-১–২০টি ফাইল; কোনো TODO/placeholder নয়; path relative, ../ নয়; সম্পূর্ণ compile-ready source।
+১–২৪টি ফাইল; কোনো TODO/placeholder নয়; path relative, ../ নয়; সম্পূর্ণ compile-ready source।
 """.trimIndent()
                             val fixed = ask(prompt, emptyList(), 8000)
                             val repaired = AloProjectEngine.update(this, project, fixed)
