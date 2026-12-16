@@ -104,6 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var studioVideoUri: Uri? = null
     private var studioStatus: TextView? = null
     private var pendingProjectZip: File? = null
+    private var pendingProjectApk: File? = null
     private var workStageView: TextView? = null
     private var workProgressView: ProgressBar? = null
     private var workProgressLabel: TextView? = null
@@ -207,9 +208,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         AlertDialog.Builder(this).setTitle("তোমার তৈরি APK প্রস্তুত")
-            .setMessage("Generated APK ফোনে এসেছে। Android Installer খুলে ইনস্টল করতে পারো।")
-            .setPositiveButton("ইনস্টল করো") { _, _ -> installDownloadedProjectApk(apk) }
-            .setNegativeButton("পরে", null).show()
+            .setMessage("APK Build ও ডাউনলোড সফল হয়েছে। এখন চাইলে ফোনে সেভ, Share অথবা Install করতে পারো।")
+            .setItems(arrayOf("⬇ APK ডাউনলোড / ফোনে সেভ", "📲 এখনই ইনস্টল", "↗ APK Share")) { _, which ->
+                when (which) {
+                    0 -> exportProjectApk(apk)
+                    1 -> installDownloadedProjectApk(apk)
+                    2 -> shareProjectApk(apk)
+                }
+            }.setNegativeButton("পরে", null).show()
+    }
+
+    private fun exportProjectApk(apk: File) {
+        if (!apk.exists()) { toast("APK ফাইল পাওয়া যায়নি"); return }
+        pendingProjectApk = apk
+        val safeName = (AloProjectEngine.latest(this)?.title ?: "ALO-Project")
+            .replace(Regex("[^A-Za-z0-9_-]"), "-").take(48).ifBlank { "ALO-Project" }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/vnd.android.package-archive")
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_TITLE, "$safeName.apk")
+        startActivityForResult(intent, 743)
+    }
+
+    private fun shareProjectApk(apk: File) {
+        if (!apk.exists()) { toast("APK ফাইল পাওয়া যায়নি"); return }
+        try {
+            val uri = Uri.parse("content://$packageName.fileprovider/project-apk")
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, apk.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "তৈরি APK Share করো"))
+        } catch (e: Exception) { toast("APK Share করা যায়নি: " + (e.message ?: "").take(100)) }
     }
 
     private fun installDownloadedProjectApk(apk: File) {
@@ -504,6 +535,7 @@ $logs
         val hello = tv("হ্যালো ${if (name.isEmpty()) "বন্ধু" else name} 🌸", 26f, TX, true)
         val sub = tv("আমি আলো, তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
+        avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
         val talk = btn("🎤 আলোর সাথে কথা বলো") { show("chat"); listen() }.apply { textSize = 17f; setPadding(dp(14), dp(18), dp(14), dp(18)); background = bg(AC, 24) }
         val qaRow = LinearLayout(this)
@@ -526,12 +558,16 @@ $logs
 
     private fun chatView(): View {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
-        top.addView(avatar, LinearLayout.LayoutParams(dp(62), dp(76)))
-        top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val avatarStage = FrameLayout(this).apply {
+            setBackgroundColor(BG)
+            addView(avatar, FrameLayout.LayoutParams(dp(190), dp(178), Gravity.CENTER))
+        }
+        l.addView(avatarStage, LinearLayout.LayoutParams(-1, dp(178)))
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), dp(4)) }
+        top.addView(tv("🌸 আলো • ${p.getString("mood", "রোমান্টিক")}", 16f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); stopService(Intent(this, AloTaskService::class.java)); if (gl) toggleGLive() }, rlp())
         liveBtn = btn(if (live) "🔴 লাইভ" else "📞 লাইভ", CARD) { toggleLive() }
         top.addView(liveBtn, rlp())
@@ -1561,6 +1597,19 @@ $logs
                     toast("প্রজেক্ট ZIP export হয়েছে")
                 } catch (e: Exception) { toast("ZIP export করা যায়নি: ${e.message}") }
                 pendingProjectZip = null
+            }
+            743 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                try {
+                    val source = pendingProjectApk ?: throw IllegalStateException("APK পাওয়া যায়নি")
+                    contentResolver.openOutputStream(data.data!!)?.use { out ->
+                        source.inputStream().use { it.copyTo(out) }
+                    } ?: throw IllegalStateException("ডাউনলোড লোকেশনে লেখা যায়নি")
+                    v7.recordTask("Project APK download", "done", data.data!!.toString())
+                    toast("তোমার APK ফোনে সেভ হয়েছে")
+                } catch (e: Exception) {
+                    toast("APK সেভ করা যায়নি: ${e.message}")
+                }
+                pendingProjectApk = null
             }
         }
     }
