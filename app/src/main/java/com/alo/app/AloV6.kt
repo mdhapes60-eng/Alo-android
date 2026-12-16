@@ -400,9 +400,17 @@ $logs
         }
         currentScreen = t
         if (::navigation.isInitialized) navigation.visibility = if (t == "work") View.GONE else View.VISIBLE
-        content.removeAllViews(); chatBox = null; input = null; visibleAvatar = null
+        // Release GPU/WebView resources before replacing a screen to avoid accumulating
+        // continuous OpenGL renderers and WebView processes on low-memory phones.
+        visibleAvatar?.onPause()
+        workPreviewWeb?.let { web ->
+            try { web.stopLoading(); web.loadUrl("about:blank"); web.onPause(); web.removeAllViews(); web.destroy() } catch (_: Exception) {}
+        }
+        visibleAvatar = null
+        workPreviewWeb = null
+        content.removeAllViews(); chatBox = null; input = null
         workStageView = null; workProgressView = null; workProgressLabel = null; workFeedView = null
-        workCodeHost = null; workPreviewHost = null; workCodePathView = null; workCodeCurrentFile = null; workPreviewStatus = null; workCodeView = null; workPreviewWeb = null
+        workCodeHost = null; workPreviewHost = null; workCodePathView = null; workCodeCurrentFile = null; workPreviewStatus = null; workCodeView = null
         content.addView(when (t) {
             "splash" -> splashView()
             "auth" -> authView()
