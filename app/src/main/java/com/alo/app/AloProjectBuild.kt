@@ -233,7 +233,7 @@ object AloProjectBuild {
                     context.contentResolver.update(uri, ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
                     }, null, null)
-                    File(output.parentFile, "PUBLIC_DOWNLOAD.ok").writeText("saved")
+                    File(output.parentFile, "PUBLIC_DOWNLOAD-$projectId.ok").writeText("saved")
                 } catch (e: Exception) {
                     context.contentResolver.delete(uri, null, null)
                     throw e
