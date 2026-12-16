@@ -40,7 +40,7 @@ object AloMoodEngine {
     }
 
     fun resolveCommand(text: String): String? {
-        val hasTrigger = Regex("(মুড|মোড|mode|mood|হয়ে যাও|হয়ে যাও|চালু করো|চালু কর|become|switch to)", RegexOption.IGNORE_CASE)
+        val hasTrigger = Regex("(মুড|মোড|mode|mood|হয়ে যাও|হয়ে যাও|চালু করো|চালু কর|যাও|কথা বলো|হয়ে ওঠো|হয়ে ওঠো|থাকো|become|switch to)", RegexOption.IGNORE_CASE)
             .containsMatchIn(text)
         if (!hasTrigger) return null
         val t = text.lowercase()
