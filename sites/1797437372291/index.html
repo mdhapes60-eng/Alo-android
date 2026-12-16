@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Name Stylizer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="header">
+    <h1>Name Stylizer</h1>
+  </header>
+  <main class="container">
+    <section class="hero">
+      <h2>Make your name look awesome</h2>
+      <form id="stylizer-form" novalidate>
+        <div class="form-group">
+          <label for="name-input">Your name</label>
+          <input type="text" id="name-input" placeholder="Enter your name" required>
+          <span class="error" id="name-error"></span>
+        </div>
+        <div class="form-group">
+          <label for="style-select">Choose a style</label>
+          <select id="style-select">
+            <option value="normal">Normal</option>
+            <option value="uppercase">Uppercase</option>
+            <option value="reverse">Reversed</option>
+            <option value="leet">Leet Speak</option>
+            <option value="fancy">Fancy Unicode</option>
+          </select>
+        </div>
+        <button type="submit" class="btn">Stylize</button>
+      </form>
+    </section>
+    <section class="result hidden" id="result-section">
+      <h3>Styled Name</h3>
+      <div class="styled-name" id="styled-output"></div>
+      <button class="btn" id="copy-btn">Copy to Clipboard</button>
+    </section>
+  </main>
+  <footer class="footer">
+    <p>© 2026 Name Stylizer – All rights reserved.</p>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
