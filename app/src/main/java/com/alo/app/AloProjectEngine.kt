@@ -437,32 +437,63 @@ class MainActivity : Activity() {
             ?: return null
         var html = readFile(project, htmlFile)
         val htmlPath = htmlFile.relativeTo(project.root).invariantSeparatorsPath
-        val parent = htmlPath.substringBeforeLast('/', "").let { if (it.isBlank()) "" else "$it/" }
+        val parent = htmlPath.substringBeforeLast('/', "").let { if (it.isBlank()) "" else "\${it}/" }
         fun findLocal(reference: String): File? {
-            val clean = reference.substringBefore('?').substringBefore('#')
+            val clean = reference.trim().trim('\'', '"').substringBefore('?').substringBefore('#')
             if (clean.isBlank() || clean.startsWith("http:", true) || clean.startsWith("https:", true) ||
-                clean.startsWith("data:", true) || clean.startsWith("//")) return null
-            val joined = (parent + clean).split('/')
+                clean.startsWith("data:", true) || clean.startsWith("blob:", true) || clean.startsWith("//")) return null
             val normalized = ArrayDeque<String>()
-            joined.forEach { part ->
+            (parent + clean).split('/').forEach { part ->
                 when (part) { "", "." -> Unit; ".." -> if (normalized.isNotEmpty()) normalized.removeLast(); else -> normalized.addLast(part) }
             }
             val relative = normalized.joinToString("/")
             return project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals(relative, true) }
+                ?.takeIf { it.length() <= 2_000_000L }
+        }
+        fun dataUri(file: File): String {
+            val mime = when (file.extension.lowercase(Locale.ROOT)) {
+                "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"; "webp" -> "image/webp"
+                "gif" -> "image/gif"; "svg" -> "image/svg+xml"; "ico" -> "image/x-icon"
+                "woff" -> "font/woff"; "woff2" -> "font/woff2"; "ttf" -> "font/ttf"; "otf" -> "font/otf"
+                else -> "application/octet-stream"
+            }
+            return "data:$mime;base64," + android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
         }
         val linkRegex = Regex("<link\\b([^>]*?)href=[\"']([^\"']+)[\"']([^>]*)>", RegexOption.IGNORE_CASE)
         html = linkRegex.replace(html) { match ->
             val asset = findLocal(match.groupValues[2])
-            if (asset != null && asset.extension.equals("css", true)) "<style>\\n${readFile(project, asset)}\\n</style>" else match.value
+            if (asset != null && asset.extension.equals("css", true)) {
+                var css = readFile(project, asset)
+                val cssParent = asset.relativeTo(project.root).invariantSeparatorsPath.substringBeforeLast('/', "")
+                css = Regex("url\\(([^)]+)\\)", RegexOption.IGNORE_CASE).replace(css) { urlMatch ->
+                    val raw = urlMatch.groupValues[1].trim().trim('\'', '"')
+                    val relative = (cssParent + "/" + raw.substringBefore('?').substringBefore('#')).split('/')
+                    val stack = ArrayDeque<String>()
+                    relative.forEach { part -> when (part) {
+                        "", "." -> Unit
+                        ".." -> if (stack.isNotEmpty()) stack.removeLast()
+                        else -> stack.addLast(part)
+                    } }
+                    val imageFile = if (raw.startsWith("http", true) || raw.startsWith("data:", true) || raw.startsWith("//")) null
+                        else project.files.firstOrNull { it.relativeTo(project.root).invariantSeparatorsPath.equals(stack.joinToString("/"), true) }?.takeIf { it.length() <= 2_000_000L }
+                    if (imageFile != null) "url(\"" + dataUri(imageFile) + "\")" else urlMatch.value
+                }
+                "<style>\n$css\n</style>"
+            } else match.value
         }
         val scriptRegex = Regex("<script\\b([^>]*?)src=[\"']([^\"']+)[\"']([^>]*)>\\s*</script>", RegexOption.IGNORE_CASE)
         html = scriptRegex.replace(html) { match ->
             val asset = findLocal(match.groupValues[2])
-            if (asset != null && asset.extension.equals("js", true)) {
+            if (asset != null && asset.extension.equals("js", true) && asset.length() <= 300_000L) {
                 val source = readFile(project, asset).replace("</script>", "<\\/script>", ignoreCase = true)
-                "<script>\\n$source\\n</script>"
+                "<script\${match.groupValues[1]}\${match.groupValues[3]}>\n$source\n</script>"
             } else match.value
         }
-        return html
+        val mediaRegex = Regex("(\\b(?:src|poster)=['\"])([^'\"]+)(['\"])", RegexOption.IGNORE_CASE)
+        html = mediaRegex.replace(html) { match ->
+            val asset = findLocal(match.groupValues[2])
+            if (asset != null) match.groupValues[1] + dataUri(asset) + match.groupValues[3] else match.value
+        }
+        return html.take(4_000_000)
     }
 }
