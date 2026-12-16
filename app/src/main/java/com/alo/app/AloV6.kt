@@ -164,6 +164,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        if (::p.isInitialized && currentScreen == "work" && workPreviewWeb == null) {
+            AloProjectEngine.latest(this)?.let { updateLiveProjectViews(it, it.files.lastOrNull(), it.files.size, it.files.size) }
+        }
         if (::p.isInitialized && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
             val pending = p.getString("pending_install_apk", null)
             val pendingProject = p.getString("pending_project_install_apk", null)
@@ -176,6 +179,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ui.postDelayed({ installDownloadedProjectApk(File(pendingProject)) }, 450)
             }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            visibleAvatar?.onPause()
+            workPreviewWeb?.let { web -> try { web.onPause(); web.pauseTimers() } catch (_: Exception) {} }
+        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            workPreviewWeb?.let { web ->
+                try {
+                    workPreviewHost?.removeView(web)
+                    web.stopLoading()
+                    web.loadUrl("about:blank")
+                    web.removeAllViews()
+                    web.destroy()
+                } catch (_: Exception) {}
+            }
+            workPreviewWeb = null
+            workPreviewStatus?.text = "ফোনের মেমোরি বাঁচাতে Preview সাময়িক বন্ধ করা হয়েছে; আবার Studio খুললে লোড হবে।"
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        visibleAvatar?.onPause()
+        workPreviewWeb?.let { web -> try { web.onPause(); web.pauseTimers() } catch (_: Exception) {} }
     }
 
     private fun promptInstallApk(path: String) {
@@ -2611,7 +2641,17 @@ $currentFiles
         }
     }
 
-    override fun onDestroy() { stopSpeak(); sr?.destroy(); tts.shutdown(); super.onDestroy() }
+    override fun onDestroy() {
+        stopSpeak()
+        sr?.destroy()
+        visibleAvatar?.onPause()
+        workPreviewWeb?.let { web ->
+            try { web.stopLoading(); web.loadUrl("about:blank"); web.onPause(); web.removeAllViews(); web.destroy() } catch (_: Exception) {}
+        }
+        workPreviewWeb = null
+        tts.shutdown()
+        super.onDestroy()
+    }
 }
 
 class AloAccess : AccessibilityService() {
