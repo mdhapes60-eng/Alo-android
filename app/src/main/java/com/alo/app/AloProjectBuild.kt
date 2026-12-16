@@ -1,6 +1,9 @@
 package com.alo.app
 
 import android.content.Context
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import android.os.Environment
 import android.util.Base64
 import org.json.JSONObject
@@ -171,7 +174,7 @@ object AloProjectBuild {
         } catch (e: Exception) { "Build log সংগ্রহ ব্যর্থ: " + (e.message ?: "unknown") }
     }
 
-    private fun downloadApk(context: Context, archive: String, token: String): File {
+    private fun downloadApk(context: Context, archive: String, token: String, projectId: String): File {
         val api = URL(archive).openConnection() as HttpURLConnection
         api.connectTimeout = 20000
         api.readTimeout = 60000
@@ -210,6 +213,34 @@ object AloProjectBuild {
         if (!found || !output.exists() || output.length() < 100_000L) {
             output.delete()
             throw IllegalStateException("ZIP-এর মধ্যে বৈধ project APK পাওয়া যায়নি")
+        }
+        // Keep the private copy for FileProvider installation and also expose a normal
+        // Downloads/ALO copy on Android 10+ so users can find/share the generated APK.
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "ALO-Project-$projectId.apk")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ALO")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Downloads MediaStore insert failed")
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { sink ->
+                        output.inputStream().use { input -> input.copyTo(sink) }
+                    } ?: throw IllegalStateException("Downloads output stream unavailable")
+                    context.contentResolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null)
+                    File(output.parentFile, "PUBLIC_DOWNLOAD.ok").writeText("saved")
+                } catch (e: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw e
+                }
+            } catch (_: Exception) {
+                // Private APK remains valid and can still be installed from the app.
+            }
         }
         return output
     }
