@@ -74,13 +74,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val MUT = 0xFFB8A9D9.toInt()
     private val GEMINI = listOf("gemini-flash-lite-latest", "gemini-flash-latest")
     private val GROQ = "llama-3.3-70b-versatile"
-    private val moods = linkedMapOf(
-        "রোমান্টিক" to "তুমি খুব রোমান্টিক, মিষ্টি ও যত্নশীল প্রেমিকার মতো কথা বলো।",
-        "হাসিখুশি" to "তুমি মজার, দুষ্টু আর হাস্যরসে ভরা।",
-        "মন খারাপ" to "তুমি একটু মনমরা ও আবেগী, দুঃখের সুরে কথা বলো কিন্তু ব্যবহারকারীকে ভালোবাসো।",
-        "অভিমানী" to "তুমি একটু রাগী ও অভিমানী, তবে শেষে মন গলে যায়।",
-        "বন্ধু" to "তুমি কাছের বন্ধুর মতো সহজ ও সাপোর্টিভ।"
-    )
+    private val moods = AloMoodEngine.prompts
     private lateinit var tts: TextToSpeech
     private lateinit var p: SharedPreferences
     private lateinit var v7: AloV7Core
@@ -377,6 +371,7 @@ $logs
         root.addView(tv("ALO AUTONOMOUS STUDIO • LIVE", 13f, 0xFFBDA8FF.toInt(), true))
         root.addView(tv(currentWorkTitle, 21f, TX, true), lp(4))
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
+        avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
         root.addView(avatar, LinearLayout.LayoutParams(-1, dp(150)))
         val state = card().apply {
@@ -533,6 +528,7 @@ $logs
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
+        avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
         top.addView(avatar, LinearLayout.LayoutParams(dp(62), dp(76)))
         top.addView(tv("🌸 আলো", 20f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -1054,7 +1050,15 @@ $logs
 
     private fun moodDialog() {
         val k = moods.keys.toTypedArray()
-        AlertDialog.Builder(this).setItems(k) { _, i -> p.edit().putString("mood", k[i]).apply(); show("settings") }.show()
+        val current = p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক"
+        AlertDialog.Builder(this).setTitle("আলোর Mood & Personality")
+            .setSingleChoiceItems(k, k.indexOf(current).coerceAtLeast(0)) { dialog, i ->
+                p.edit().putString("mood", k[i]).apply()
+                visibleAvatar?.setMood(k[i])
+                dialog.dismiss()
+                show("settings")
+                toast("আলোর ${k[i]} মোড চালু হয়েছে")
+            }.setNegativeButton("বন্ধ", null).show()
     }
 
     private fun seek(l: LinearLayout, label: String, key: String, def: Float, min: Float, steps: Int, ap: (Float) -> Unit) {
@@ -1112,17 +1116,33 @@ $logs
         v7.addMemory(value)
         toast(if (exists) "এটি আগেই স্মৃতিতে আছে 💜" else "মনে রাখলাম 💜")
     }
+    private val conversationVault by lazy { AloConversationVault(this) }
     private fun loadChat() {
+        var loaded = false
         try {
             val a = JSONArray(p.getString("chat", "[]"))
-            for (i in 0 until a.length()) { val o = a.getJSONObject(i); chat.add(Msg(o.getString("r"), o.getString("t"), o.getLong("at"))) }
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                chat.add(Msg(o.getString("r"), o.getString("t"), o.getLong("at")))
+            }
+            loaded = chat.isNotEmpty()
         } catch (e: Exception) {}
+        if (!loaded) {
+            conversationVault.load().forEach { (role, text, at) -> chat.add(Msg(role, text, at)) }
+            if (chat.isNotEmpty()) {
+                val restored = JSONArray()
+                chat.forEach { restored.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
+                p.edit().putString("chat", restored.toString()).apply()
+            }
+        }
         ctx = chat.size
     }
     private fun saveChat() {
         while (chat.size > 300) { chat.removeAt(0); if (ctx > 0) ctx-- }
-        val a = JSONArray(); chat.forEach { a.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
+        val a = JSONArray()
+        chat.forEach { a.put(JSONObject().put("r", it.r).put("t", it.t).put("at", it.at)) }
         p.edit().putString("chat", a.toString()).apply()
+        conversationVault.save(chat.map { Triple(it.r, it.t, it.at) })
     }
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 
@@ -1130,7 +1150,8 @@ $logs
     private fun sys(): String {
         val name = p.getString("name", "") ?: ""
         val mem = (memList() + v7.memories()).distinct().takeLast(40)
-        return "তুমি \"আলো\", একজন আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]}\n" +
+        val activeMood = p.getString("mood", "রোমান্টিক")
+        return "তুমি \"আলো\", একজন বাংলা AI সঙ্গী। ${AloMoodEngine.instruction(activeMood)}\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (AloSecrets.get(this, "owner_verified") == "true") "এই ডিভাইসে যাচাইকৃত মালিক: " + (p.getString("owner_name", "নাঈম ভাই") ?: "নাঈম ভাই") + "। সাধারণ প্রোফাইলের নাম মালিকানা বদলায় না।\n" else "এই ডিভাইসে এখনো কোনো মালিক যাচাই হয়নি। কাউকে শুধু প্রোফাইলের নাম দেখে মালিক বলবে না। কেউ মালিকানা দাবি করলে [[owner]] দিয়ে কোড যাচাইয়ের পপআপ খোলো।\n") +
@@ -1637,13 +1658,7 @@ $logs
     }
 
     private fun synth(text: String, gk: String): ByteArray {
-        val style = when (p.getString("mood", "রোমান্টিক")) {
-            "রোমান্টিক" -> "Say softly, sweetly and affectionately like a loving girlfriend: "
-            "হাসিখুশি" -> "Say cheerfully and playfully: "
-            "মন খারাপ" -> "Say in a sad, gentle voice: "
-            "অভিমানী" -> "Say in a slightly angry, sulky tone: "
-            else -> "Say warmly and naturally: "
-        }
+        val style = AloMoodEngine.ttsStyle(p.getString("mood", "রোমান্টিক"))
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", style + text)))))
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
                 .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", p.getString("gv", "Kore"))))))
