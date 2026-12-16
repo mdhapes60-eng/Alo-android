@@ -2622,6 +2622,7 @@ class AloAccess : AccessibilityService() {
             return false
         }
         fun click(t: String, exact: Boolean): Boolean {
+            if (t.isBlank()) return false
             val root = inst?.rootInActiveWindow ?: return false
             return walk(root) { n ->
                 val x1 = n.text?.toString() ?: ""
@@ -2635,6 +2636,7 @@ class AloAccess : AccessibilityService() {
             }
         }
         fun isRiskyClick(t: String): Boolean {
+            if (t.isBlank()) return false
             val root = inst?.rootInActiveWindow ?: return false
             return walk(root) { node ->
                 val label = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
