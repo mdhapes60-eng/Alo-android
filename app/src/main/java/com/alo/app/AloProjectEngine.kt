@@ -27,7 +27,7 @@ object AloProjectEngine {
         if (start < 0 || end <= start) throw IllegalArgumentException("AI থেকে বৈধ project JSON পাওয়া যায়নি")
         val json = JSONObject(response.substring(start, end + 1))
         val array = json.optJSONArray("files") ?: throw IllegalArgumentException("প্রজেক্টে files তালিকা নেই")
-        if (array.length() !in 1..20) throw IllegalArgumentException("প্রজেক্টে ১–২০টি ফাইল থাকতে হবে")
+        if (array.length() !in 1..24) throw IllegalArgumentException("প্রজেক্টে ১–২৪টি ফাইল থাকতে হবে")
         val result = mutableListOf<SourceFile>()
         val seen = mutableSetOf<String>()
         var total = 0L
