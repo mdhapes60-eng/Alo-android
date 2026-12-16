@@ -93,6 +93,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var currentWorkTitle = "নতুন কাজ"
     private var currentWorkStage = "অপেক্ষা করছে"
     private var currentWorkProgress = 0
+    private var workIndeterminate = false
     private val workEvents = mutableListOf<String>()
     private var visibleAvatar: AloAvatar3DView? = null
     private val ui = Handler(Looper.getMainLooper())
@@ -316,19 +317,21 @@ $logs
 
     private fun openWorkStudio(title: String, stage: String, detail: String) {
         currentWorkTitle = title.take(100)
-        currentWorkProgress = 4
+        currentWorkProgress = 0
+        workIndeterminate = true
         workEvents.clear()
-        recordWork(stage, detail, 4)
+        recordWork(stage, detail, 0, true)
         show("work")
     }
 
-    private fun recordWork(stage: String, detail: String, progress: Int? = null) {
+    private fun recordWork(stage: String, detail: String, progress: Int? = null, indeterminate: Boolean? = null) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             ui.post { recordWork(stage, detail, progress) }
             return
         }
         currentWorkStage = stage.take(100)
         if (progress != null) currentWorkProgress = progress.coerceIn(0, 100)
+        if (indeterminate != null) workIndeterminate = indeterminate
         val stamp = SimpleDateFormat("HH:mm:ss", Locale("bn", "BD")).format(Date())
         val cleanDetail = detail.replace("\n", " ").take(220)
         workEvents.add(0, "$stamp  •  $currentWorkStage — $cleanDetail")
@@ -337,8 +340,9 @@ $logs
             .putInt("work_progress", currentWorkProgress).putString("work_feed", workEvents.joinToString("\n")).apply()
         if (currentScreen == "work") {
             workStageView?.text = currentWorkStage
+            workProgressView?.isIndeterminate = workIndeterminate
             workProgressView?.progress = currentWorkProgress
-            workProgressLabel?.text = "$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি"
+            workProgressLabel?.text = if (workIndeterminate) "কাজ চলছে • প্রকৃত অগ্রগতি নির্ধারিত হলে দেখানো হবে" else "সম্পন্ন ধাপের ভিত্তিতে অবস্থা"
             workFeedView?.let { feed ->
                 val item = tv("◈  $stamp  •  $currentWorkStage — $cleanDetail", 12f, MUT).apply {
                     setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -369,10 +373,11 @@ $logs
             val progressView = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = currentWorkProgress
+                isIndeterminate = workIndeterminate
             }
             workProgressView = progressView
             addView(progressView, lp(8))
-            val progressLabel = tv("$currentWorkProgress% • ধাপের আনুমানিক অগ্রগতি", 12f, MUT)
+            val progressLabel = tv(if (workIndeterminate) "কাজ চলছে • প্রকৃত অগ্রগতি নির্ধারিত হলে দেখানো হবে" else "সম্পন্ন ধাপের ভিত্তিতে অবস্থা", 12f, MUT)
             workProgressLabel = progressLabel
             addView(progressLabel, lp(4))
         }
@@ -1063,7 +1068,7 @@ $logs
 
     private fun post(url: String, body: JSONObject, auth: String?): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.requestMethod = "POST"; c.connectTimeout = 5000; c.readTimeout = 10000
+        c.requestMethod = "POST"; c.connectTimeout = 12000; c.readTimeout = 120000
         c.setRequestProperty("Content-Type", "application/json"); if (auth != null) c.setRequestProperty("Authorization", "Bearer $auth")
         c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray()) }
         val s = (if (c.responseCode < 400) c.inputStream else c.errorStream).bufferedReader().readText()
@@ -1101,6 +1106,46 @@ $logs
         return output.toString()
     }
 
+    private fun resolveGroqChatModel(apiKey: String): String {
+        val now = System.currentTimeMillis()
+        val cachedAt = p.getLong("groq_models_checked_at", 0L)
+        val cached = p.getString("groq_models_cache", "") ?: ""
+        var ids = if (now - cachedAt < 30 * 60 * 1000L && cached.isNotBlank()) cached.split("|").filter { it.isNotBlank() } else emptyList()
+        if (ids.isEmpty()) {
+            try {
+                val c = URL("https://api.groq.com/openai/v1/models").openConnection() as HttpURLConnection
+                c.requestMethod = "GET"; c.connectTimeout = 7000; c.readTimeout = 10000
+                c.setRequestProperty("Authorization", "Bearer $apiKey")
+                c.setRequestProperty("Accept", "application/json")
+                val code = c.responseCode
+                val raw = (if (code in 200..299) c.inputStream else c.errorStream).bufferedReader().use { it.readText() }
+                c.disconnect()
+                if (code !in 200..299) throw IllegalStateException("Groq model list HTTP $code: " + raw.take(180))
+                val data = JSONObject(raw).optJSONArray("data") ?: JSONArray()
+                ids = (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("id") }
+                    .filter { id ->
+                        val lower = id.lowercase()
+                        (lower.contains("llama") || lower.contains("gpt-oss") || lower.contains("qwen") || lower.contains("kimi")) &&
+                            listOf("embed", "whisper", "guard", "safeguard", "moderation").none { lower.contains(it) }
+                    }
+                if (ids.isNotEmpty()) p.edit().putString("groq_models_cache", ids.joinToString("|")).putLong("groq_models_checked_at", now).apply()
+            } catch (e: Exception) {
+                val preferred = p.getString("groqModel", "") ?: ""
+                if (preferred.isNotBlank()) return preferred
+                throw IllegalStateException("Groq-এর সক্রিয় chat model তালিকা পাওয়া যায়নি: " + (e.message ?: "network error"))
+            }
+        }
+        if (ids.isEmpty()) throw IllegalStateException("Groq account-এ সমর্থিত chat model পাওয়া যায়নি")
+        val preferred = p.getString("groqModel", "") ?: ""
+        if (preferred.isNotBlank() && ids.contains(preferred)) return preferred
+        val chosen = ids.firstOrNull { it.contains("gpt-oss-120b", true) }
+            ?: ids.firstOrNull { it.contains("llama-3.3-70b", true) }
+            ?: ids.firstOrNull { it.contains("llama-3.1-8b", true) }
+            ?: ids.first()
+        p.edit().putString("groqModel", chosen).apply()
+        return chosen
+    }
+
     private fun ask(sysText: String = sys(), hist: List<Msg>? = null, maxOutputTokens: Int = 500): String {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
@@ -1110,15 +1155,20 @@ $logs
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", p.getString("groqModel", GROQ) ?: GROQ).put("messages", m).put("max_tokens", maxOutputTokens), gq)
+                val selectedModel = resolveGroqChatModel(gq)
+                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", selectedModel).put("messages", m).put("max_tokens", maxOutputTokens), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
         val gk = p.getString("key", "") ?: ""
         if (gk.isNotBlank() && (provider == "auto" || provider == "gemini")) {
             val contents = JSONArray()
-            h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
-            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
+            h.forEach { contents.put(JSONObject().put("role", if (it.r == "assistant") "model" else "user").put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
+            if (contents.length() == 0) {
+                contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", sysText))))
+            }
+            val instruction = if (h.isEmpty()) "তুমি একজন দক্ষ সফটওয়্যার নির্মাণ সহকারী। ব্যবহারকারীর নির্দেশ মেনে সম্পূর্ণ উত্তর দাও।" else sysText
+            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instruction))))
                 .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", maxOutputTokens))
             for (m in GEMINI) {
                 try {
@@ -1580,7 +1630,7 @@ $logs
         val jobId = v7.addJob(workTitle, if (isUpdate) "project_update" else "project_execution")
         thread(name = "alo-project-agent") {
             try {
-                ui.post { recordWork("প্রয়োজন বিশ্লেষণ", if (isUpdate) "বর্তমান source ফাইলগুলো পড়ে update plan হচ্ছে।" else "প্রজেক্টের ধরন, ফাইল কাঠামো ও acceptance criteria নির্ধারণ হচ্ছে।", 12) }
+                ui.post { recordWork("প্রয়োজন বিশ্লেষণ", if (isUpdate) "বর্তমান source ফাইলগুলো পড়ে update plan হচ্ছে।" else "প্রজেক্টের ধরন, ফাইল কাঠামো ও acceptance criteria নির্ধারণ হচ্ছে।", 5, true) }
                 val currentFiles = if (isUpdate) existing!!.files.joinToString("\n\n") { file -> "===== " + file.relativeTo(existing.root).invariantSeparatorsPath + " =====\n" + AloProjectEngine.readFile(existing, file) } else ""
                 val prompt = """
 তুমি ALO-এর সফটওয়্যার নির্মাণ এজেন্ট। ${if (isUpdate) "এটি বিদ্যমান প্রজেক্টের UPDATE। বর্তমান source-এ পরিবর্তনগুলো একীভূত করো; আগের কার্যকর feature নষ্ট করবে না। প্রয়োজনীয় সব ফাইলের সম্পূর্ণ final content ফেরত দাও।" else "বাস্তব, সম্পূর্ণ ও চালানোর উপযোগী source files তৈরি করো।"}
@@ -1594,18 +1644,28 @@ $currentFiles
 - Game: HTML5 Canvas game, touch ও keyboard controls; Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
 - নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক।
 """.trimIndent()
-                ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider দিয়ে সম্পূর্ণ source files তৈরি হচ্ছে।", 24) }
+                ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider-এ অনুরোধ পাঠানো হয়েছে; উত্তর আসা পর্যন্ত প্রকৃত শতাংশ দেখানো হবে না।", 20, true) }
                 val raw = ask(prompt, emptyList(), 6500)
-                ui.post { recordWork("Source যাচাই", "AI response-এর JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55) }
+                ui.post { recordWork("Source যাচাই", "AI response এসেছে। JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55, false) }
                 val project = if (isUpdate) AloProjectEngine.update(this, existing!!, raw) else AloProjectEngine.create(this, title, preferredKind, raw)
                 val zip = AloProjectEngine.packageZip(project)
                 v7.updateJob(jobId, if (isUpdate) "source_updated" else "source_created", "ফাইল: ${project.files.size}; ZIP: ${zip.length()} bytes")
                 v7.recordTask("প্রজেক্ট কাজ: " + project.title, "source_ready", project.root.absolutePath)
-                ui.post { show("work"); recordWork(if (isUpdate) "প্রজেক্ট আপডেট সম্পন্ন" else "ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 72); recordWork("Preview ও export", "Studio থেকে ফাইল দেখো, Preview চালাও, ZIP export বা APK Build করো।", 78) }
+                ui.post {
+                    show("work")
+                    recordWork(if (isUpdate) "প্রজেক্ট আপডেট সম্পন্ন" else "ফাইল তৈরি সম্পন্ন", "${project.files.size}টি source file ফোনে সংরক্ষিত। ZIP প্রস্তুত।", 78, false)
+                    if (project.kind == "android" || project.kind == "game") {
+                        recordWork("স্বয়ংক্রিয় APK Build", "Android project শনাক্ত হয়েছে। এখন GitHub Actions-এ APK Build শুরু হচ্ছে।", 80, true)
+                        buildProjectApk()
+                    } else {
+                        recordWork("Preview ও export প্রস্তুত", "Source সংরক্ষণ ও ZIP তৈরি যাচাই হয়েছে। Studio থেকে Preview ও ZIP export করা যাবে।", 100, false)
+                    }
+                }
             } catch (e: Exception) {
-                v7.updateJob(jobId, "failed", e.message ?: "project generation failed")
-                v7.recordTask("প্রজেক্ট কাজ: " + workTitle, "failed", e.message ?: "")
-                ui.post { recordWork("কাজে সমস্যা", (e.message ?: "Source generation ব্যর্থ").take(300), 18) }
+                val reason = (e.message ?: "Source generation ব্যর্থ").take(700)
+                v7.updateJob(jobId, "failed", reason)
+                v7.recordTask("প্রজেক্ট কাজ: " + workTitle, "failed", reason)
+                ui.post { recordWork("কাজ ব্যর্থ", reason, 0, false); toast("প্রজেক্ট তৈরি ব্যর্থ: " + reason.take(150)) }
             }
         }
     }
