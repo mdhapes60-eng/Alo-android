@@ -31,7 +31,7 @@ object AloProjectEngine {
         var total = 0L
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: throw IllegalArgumentException("ফাইল #${i + 1} অবৈধ")
-            val path = item.optString("path").replace('\\\\', '/').trim()
+            val path = item.optString("path").replace('\\', '/').trim()
             val body = item.optString("content")
             validatePath(path)
             if (!seen.add(path)) throw IllegalArgumentException("একই ফাইল একাধিকবার এসেছে: $path")
@@ -211,7 +211,7 @@ object AloProjectEngine {
         html = scriptRegex.replace(html) { match ->
             val asset = findLocal(match.groupValues[2])
             if (asset != null && asset.extension.equals("js", true)) {
-                val source = readFile(project, asset).replace("</script>", "<\\\\/script>", ignoreCase = true)
+                val source = readFile(project, asset).replace("</script>", "<\\/script>", ignoreCase = true)
                 "<script>\\n$source\\n</script>"
             } else match.value
         }
