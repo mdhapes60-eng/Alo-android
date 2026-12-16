@@ -731,7 +731,7 @@ $logs
                         super.onPageFinished(view, url)
                         view.evaluateJavascript("(function(){var b=document.body;return JSON.stringify({text:b?(b.innerText||'').trim().length:0,children:b?b.children.length:0,html:b?b.innerHTML.length:0})})()") { value ->
                             if (currentScreen == "work") {
-                                if (value.contains("\\"text\\":0") && value.contains("\\"children\\":0")) {
+                                if (value.contains("\\\"text\\\":0") && value.contains("\\\"children\\\":0")) {
                                     workPreviewStatus?.text = "Preview load হয়েছে, কিন্তু page content ফাঁকা। Source/JavaScript পরীক্ষা করে Reload করো।"
                                 } else {
                                     workPreviewStatus?.text = "Preview চালু • source থেকে page render হয়েছে"
