@@ -42,7 +42,7 @@ function generateVariations(name) {
   return styles.map(s => ({
     style: s.name,
     text: transform(name, s.map)
-  })));
+  }));
 }
 
 // UI handling
