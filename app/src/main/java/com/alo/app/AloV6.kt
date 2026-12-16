@@ -362,7 +362,7 @@ ${project.files.take(24).joinToString("\n\n") { file ->
             ui.post {
                 if (result.startsWith("PROJECT_APK_PATH=")) {
                     val apkPath = result.substringAfter("PROJECT_APK_PATH=").substringBefore("\n")
-                    recordWork("Project APK প্রস্তুত", "Generated APK ডাউনলোড ও ফাইল যাচাই সফল হয়েছে। Android Installer-এর অনুমতি প্রয়োজন হতে পারে।", 96)
+                    recordWork("Project APK প্রস্তুত", if (result.contains("PUBLIC_DOWNLOAD=true")) "APK ফোনের Downloads/ALO ফোল্ডারে সংরক্ষিত এবং Installer-এর জন্য যাচাই হয়েছে।" else "APK অ্যাপের নিরাপদ Download cache-এ সংরক্ষিত ও যাচাই হয়েছে; Android Installer-এর অনুমতি প্রয়োজন হতে পারে।", 96)
                     promptInstallProjectApk(apkPath)
                 } else if (result.startsWith("BUILD_FAILED_LOGS=") && repairAttempt < 1) {
                     val logs = result.substringAfter("BUILD_FAILED_LOGS=").take(12000)
