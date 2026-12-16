@@ -50,13 +50,15 @@ jobs:
         if: ${{ !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
         shell: bash
         run: |
-          if [[ -n "$ALO_KEYSTORE_BASE64" && -n "$ALO_KEYSTORE_PASSWORD" && -n "$ALO_KEY_ALIAS" && -n "$ALO_KEY_PASSWORD" ]]; then
-            echo "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks"
+          if [[ -n "$ALO_KEYSTORE_BASE64" && -n "$ALO_KEYSTORE_PASSWORD" && -n "$ALO_KEY_ALIAS" && -n "$ALO_KEY_PASSWORD" ]] \
+            && echo "$ALO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alo-release.jks" 2>/dev/null \
+            && keytool -list -keystore "$RUNNER_TEMP/alo-release.jks" -storepass "$ALO_KEYSTORE_PASSWORD" -alias "$ALO_KEY_ALIAS" >/dev/null 2>&1; then
             echo "ALO_KEYSTORE_PATH=$RUNNER_TEMP/alo-release.jks" >> "$GITHUB_ENV"
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
+            rm -f "$RUNNER_TEMP/alo-release.jks"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Stable signing secrets are not configured; only a debug build will be produced."
+            echo "Stable signing secrets are missing or invalid; only a debug build will be produced."
           fi
       - name: Build signed ALO release APK
         if: ${{ steps.signing.outputs.enabled == 'true' && !startsWith(github.event.head_commit.message, 'ALO_PROJECT_BUILD:') && inputs.project_id == '' }}
