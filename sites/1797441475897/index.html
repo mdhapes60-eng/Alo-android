@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Progress Demo App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="site-header">
+        <nav class="nav-bar" aria-label="Main navigation">
+            <a href="#" class="logo">🚀 ProgressDemo</a>
+            <ul class="nav-links">
+                <li><a href="#home" class="nav-link">Home</a></li>
+                <li><a href="#tracker" class="nav-link">Tracker</a></li>
+                <li><a href="#about" class="nav-link">About</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section id="home" class="hero-section">
+            <div class="hero-content">
+                <h1>Track Your Progress in Real Time</h1>
+                <p>Increment, decrement or reset a counter and see a dynamic progress bar update instantly.</p>
+                <a href="#tracker" class="btn-primary">Get Started</a>
+            </div>
+        </section>
+
+        <!-- Tracker Section -->
+        <section id="tracker" class="tracker-section">
+            <h2>Progress Tracker</h2>
+            <div class="counter-card">
+                <p class="counter-label">Current Count:</p>
+                <div class="counter-display" id="counterValue">0</div>
+                <div class="counter-controls">
+                    <button class="btn-secondary" id="decrementBtn" aria-label="Decrease count">-</button>
+                    <button class="btn-primary" id="incrementBtn" aria-label="Increase count">+</button>
+                    <button class="btn-reset" id="resetBtn" aria-label="Reset count">Reset</button>
+                </div>
+                <div class="progress-wrapper">
+                    <label for="progressBar" class="progress-label">Goal: 100</label>
+                    <progress id="progressBar" max="100" value="0"></progress>
+                </div>
+            </div>
+        </section>
+
+        <!-- About Section -->
+        <section id="about" class="about-section">
+            <h2>About This Demo</h2>
+            <p>This small web app demonstrates a fully functional UI built with vanilla HTML, CSS and JavaScript. All controls work offline, are accessible, and adapt to any screen size.</p>
+            <form id="nameForm" class="demo-form" novalidate>
+                <label for="userName">Your Name (required):</label>
+                <input type="text" id="userName" name="userName" placeholder="Enter your name" required>
+                <button type="submit" class="btn-primary">Submit</button>
+                <p class="form-message" id="formMessage" role="alert" aria-live="polite"></p>
+            </form>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>&copy; 2026 ProgressDemoApp. All rights reserved.</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
