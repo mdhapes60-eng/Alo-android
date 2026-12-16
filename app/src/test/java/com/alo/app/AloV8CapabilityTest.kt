@@ -57,3 +57,16 @@ class AloBuildArtifactSelectorTest {
         assertEquals(null, AloBuildArtifactSelector.preferredArtifactName(emptySet()))
     }
 }
+
+class AloActionSafetyTest {
+    @Test fun catchesSensitiveLabelsAndNearbyConfirmationContext() {
+        assertTrue(AloActionSafety.requiresConfirmation("Send"))
+        assertTrue(AloActionSafety.requiresConfirmation("OK", "Are you sure you want to delete these photos?"))
+        assertTrue(AloActionSafety.requiresConfirmation("ঠিক আছে", "সব ফাইল মুছে ফেলতে চান?"))
+    }
+
+    @Test fun allowsOrdinaryNavigationAndTyping() {
+        assertFalse(AloActionSafety.requiresConfirmation("Open settings", "Settings screen"))
+        assertFalse(AloActionSafety.requiresConfirmation("Next", "Choose a language"))
+    }
+}

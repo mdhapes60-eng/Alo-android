@@ -2230,7 +2230,7 @@ $logs
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
                             agentSay("▶ $desc")
-                            val risky = Regex("send|call|pay|buy|delete|remove|clear|confirm|transfer|order|trash|পাঠান|পাঠাও|কল|মুছ|ডিলিট|সরাও|পেমেন্ট|ট্রান্সফার|নিশ্চিত", RegexOption.IGNORE_CASE).containsMatchIn(arg)
+                            val risky = AloActionSafety.requiresConfirmation(arg) || AloAccess.isRiskyClick(arg)
                             if (risky && !confirmBlocking("আলো \"$arg\" বাটনে চাপ দিতে চায়। দেব?")) { agentOn = false; agentSay("ঠিক আছে, থামলাম।") }
                             else if (!AloAccess.click(arg, false)) log.add("\"$arg\" বাটন পাওয়া যায়নি")
                         }
@@ -2580,7 +2580,12 @@ $currentFiles
                     "back" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
                     "home" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
                     "recents" -> acc { AloAccess.global(AccessibilityService.GLOBAL_ACTION_RECENTS) }
-                    "click" -> acc { guard("আলো \"$a\" বাটনে চাপ দিতে চায়। দেব?") { if (!AloAccess.click(a, false)) toast("বাটনটা পাইনি") } }
+                    "click" -> acc {
+                        val clickAction = { if (!AloAccess.click(a, false)) toast("বাটনটা পাইনি") }
+                        if (AloAccess.isRiskyClick(a) || AloActionSafety.requiresConfirmation(a)) {
+                            if (confirmBlocking("আলো \"$a\" বাটনে চাপ দিতে চায়। স্ক্রিনের প্রসঙ্গ অনুযায়ী এটি ঝুঁকিপূর্ণ হতে পারে। দেব?")) clickAction()
+                        } else guard("আলো \"$a\" বাটনে চাপ দিতে চায়। দেব?") { clickAction() }
+                    }
                     "type" -> acc { if (!AloAccess.type(a)) toast("লেখার ঘর পাইনি") }
                     "scroll" -> acc { AloAccess.scroll(a != "up") }
                     "alarm" -> { val hm = a.split(":")
@@ -2627,6 +2632,21 @@ class AloAccess : AccessibilityService() {
                     while (x != null && !x.isClickable) x = x.parent
                     x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                 } else false
+            }
+        }
+        fun isRiskyClick(t: String): Boolean {
+            val root = inst?.rootInActiveWindow ?: return false
+            return walk(root) { node ->
+                val label = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
+                if (!label.contains(t, true)) return@walk false
+                val context = StringBuilder()
+                fun collect(n: AccessibilityNodeInfo?, depth: Int) {
+                    if (n == null || depth > 3 || context.length > 1200) return
+                    context.append(' ').append(n.text ?: "").append(' ').append(n.contentDescription ?: "")
+                    for (i in 0 until minOf(n.childCount, 20)) collect(n.getChild(i), depth + 1)
+                }
+                collect(node.parent ?: node, 0)
+                AloActionSafety.requiresConfirmation(label, context.toString())
             }
         }
         fun type(t: String): Boolean {
