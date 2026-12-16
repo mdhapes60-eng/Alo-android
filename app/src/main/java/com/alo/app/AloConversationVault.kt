@@ -8,8 +8,9 @@ import java.io.File
 import java.io.FileInputStream
 
 /** Crash-resistant local conversation backup; separate from future cloud account sync. */
-class AloConversationVault(context: Context) {
-    private val file = AtomicFile(File(context.filesDir, "alo_conversation_backup.json"))
+class AloConversationVault(context: Context, profileId: String = "guest") {
+    private val safeProfile = profileId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+    private val file = AtomicFile(File(context.filesDir, "alo_conversation_backup_${safeProfile}.json"))
     @Synchronized
     fun save(messages: List<Triple<String, String, Long>>) {
         var stream: java.io.FileOutputStream? = null
