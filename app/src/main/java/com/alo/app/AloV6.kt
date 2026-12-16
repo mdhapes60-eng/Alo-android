@@ -148,8 +148,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         navigation = nav()
         root.addView(navigation)
         setContentView(root)
-        show("home")
-        if (cloudAccount.currentUser()?.emailVerified == true) ui.postDelayed({ restoreCloudConversation() }, 1600)
+        show("splash")
+        ui.postDelayed({
+            if (cloudAccount.currentUser()?.emailVerified == true) {
+                show("home")
+                val user = cloudAccount.currentUser()
+                val welcome = if (user?.isAdmin == true) "স্বাগতম, Admin! 💜 তোমার ALO Admin Experience প্রস্তুত।"
+                    else "স্বাগতম! 💜 ALO তোমার জন্য প্রস্তুত।"
+                addMsg("model", welcome)
+                if (chat.isEmpty()) saveChat()
+                restoreCloudConversation()
+            } else show("auth")
+        }, 2600)
         val routineTask = intent.getStringExtra("alo_routine_task")
         if (!routineTask.isNullOrBlank()) ui.postDelayed({ show("chat"); send("রুটিন অনুযায়ী কাজ করো: " + routineTask) }, 500)
     }
@@ -396,6 +406,8 @@ $logs
         workStageView = null; workProgressView = null; workProgressLabel = null; workFeedView = null
         workCodeHost = null; workPreviewHost = null; workCodePathView = null; workCodeCurrentFile = null; workPreviewStatus = null; workCodeView = null; workPreviewWeb = null
         content.addView(when (t) {
+            "splash" -> splashView()
+            "auth" -> authView()
             "chat" -> chatView()
             "history" -> historyView()
             "settings" -> settingsView()
@@ -692,10 +704,83 @@ $logs
     }
 
     /* ---------- screens ---------- */
+    private fun splashView(): View {
+        val root = FrameLayout(this).apply {
+            setBackground(bg(0xFF100824.toInt(), 0))
+        }
+        val glow = tv("✦", 46f, 0xFFBCA7FF.toInt(), true).apply { gravity = Gravity.CENTER }
+        val logo = tv("ALO", 58f, 0xFFFFD76A.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            scaleX = 0.72f
+            scaleY = 0.72f
+            translationX = dp(150).toFloat()
+            setShadowLayer(dp(22).toFloat(), 0f, 0f, 0xFF8B5CF6.toInt())
+        }
+        val tagline = tv("YOUR ULTIMATE AI ASSISTANT", 11f, 0xFFD8C9FF.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        val stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(glow, LinearLayout.LayoutParams(-1, dp(70)))
+            addView(logo, LinearLayout.LayoutParams(-1, dp(100)))
+            addView(tagline, LinearLayout.LayoutParams(-1, dp(36)))
+        }
+        root.addView(stack, FrameLayout.LayoutParams(-1, -1))
+        logo.animate().translationX(0f).scaleX(1.08f).scaleY(1.08f).setDuration(1250).withEndAction {
+            logo.animate().scaleX(1f).scaleY(1f).setDuration(450).start()
+            tagline.animate().alpha(1f).setDuration(500).start()
+        }.start()
+        glow.animate().rotation(360f).setDuration(2400).start()
+        return root
+    }
+
+    private fun authView(): View {
+        val email = EditText(this).apply {
+            hint = "Gmail address"
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setTextColor(TX); setHintTextColor(MUT); background = bg(CARD, 18); setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val password = EditText(this).apply {
+            hint = "Password"
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(TX); setHintTextColor(MUT); background = bg(CARD, 18); setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val title = tv("ALO Account", 28f, TX, true)
+        val subtitle = tv("লগইন করো অথবা নতুন Gmail account তৈরি করো", 14f, MUT)
+        val login = btn("লগইন", AC) { performAccountAuth(email.text.toString(), password.text.toString(), false) }
+        val signup = btn("নতুন অ্যাকাউন্ট তৈরি", CARD) { performAccountAuth(email.text.toString(), password.text.toString(), true) }
+        val reset = btn("পাসওয়ার্ড ভুলে গেছ?", CARD) {
+            val address = email.text.toString().trim()
+            if (address.isBlank()) toast("আগে Gmail লিখো") else thread {
+                try { cloudAccount.sendPasswordReset(address); ui.post { toast("Password reset email পাঠানো হয়েছে") } }
+                catch (e: Exception) { ui.post { toast(e.message ?: "Reset email পাঠানো যায়নি") } }
+            }
+        }
+        val setup = btn("Cloud Account প্রথমবার সেটআপ", CARD) { accountSetupDialog() }
+        val configured = cloudAccount.isConfigured()
+        if (!configured) {
+            subtitle.text = "অ্যাকাউন্ট চালু করতে একবার Cloud Account সেটআপ প্রয়োজন।"
+            login.isEnabled = false
+            signup.isEnabled = false
+            login.alpha = 0.45f
+            signup.alpha = 0.45f
+        }
+        val items = mutableListOf<View>(title, subtitle, email, password, login, signup, reset)
+        if (!configured) items.add(setup)
+        items.add(tv("তোমার কথোপকথন account অনুযায়ী Cloud-এ সংরক্ষিত হবে।", 12f, MUT))
+        return page(*items.toTypedArray())
+    }
+
     private fun homeView(): View {
         val name = p.getString("name", "") ?: ""
-        val hello = tv("হ্যালো ${if (name.isEmpty()) "বন্ধু" else name} 🌸", 26f, TX, true)
-        val sub = tv("আমি আলো, তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
+        val user = cloudAccount.currentUser()
+        val hello = tv(if (user?.isAdmin == true) "স্বাগতম, Admin! 👑" else "স্বাগতম, ${if (name.isEmpty()) "বন্ধু" else name}! 🌸", 26f, TX, true)
+        val sub = tv(if (user?.isAdmin == true) "তোমার Admin Control Center প্রস্তুত।" else "আমি আলো, তোমার কণ্ঠসঙ্গী। বলো, কী করব?", 14f, MUT)
         val avatar = AloAvatar3DView(this, p.getString("avatar_gender", "female") ?: "female")
         avatar.setMood(p.getString("mood", "রোমান্টিক") ?: "রোমান্টিক")
         visibleAvatar = avatar
@@ -725,9 +810,9 @@ $logs
         visibleAvatar = avatar
         val avatarStage = FrameLayout(this).apply {
             setBackgroundColor(BG)
-            addView(avatar, FrameLayout.LayoutParams(dp(190), dp(178), Gravity.CENTER))
+            addView(avatar, FrameLayout.LayoutParams(dp(300), dp(285), Gravity.CENTER))
         }
-        l.addView(avatarStage, LinearLayout.LayoutParams(-1, dp(178)))
+        l.addView(avatarStage, LinearLayout.LayoutParams(-1, dp(285)))
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), dp(4)) }
         top.addView(tv("🌸 আলো • ${p.getString("mood", "রোমান্টিক")}", 16f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(btn("⏹", CARD) { agentOn = false; stopSpeak(); stopService(Intent(this, AloTaskService::class.java)); if (gl) toggleGLive() }, rlp())
@@ -1288,7 +1373,10 @@ $logs
                         ctx = chat.size
                         if (chat.isNotEmpty()) saveChat()
                     }
-                    addMsg("model", welcome); show("chat"); bubble("model", welcome); speak(welcome)
+                    p.edit().putString("name", user.email.substringBefore("@")).apply()
+                    addMsg("model", welcome)
+                    show("home")
+                    speak(welcome)
                     if (user.emailVerified) restoreCloudConversation() else toast("Gmail verification প্রয়োজন")
                 }
             } catch (e: Exception) { ui.post { toast("Account কাজ করেনি: " + (e.message ?: "অজানা ত্রুটি").take(180)) } }
