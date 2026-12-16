@@ -104,7 +104,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
             val bob = sin(phase * 1.7f) * 0.025f
             val moodGesture = when (mood) {
                 "হাসিখুশি", "উৎসাহী", "গেমার" -> sin(phase * 3.2f) * 5f
-                "অভিমানী" -> sin(phase * 1.8f) * 1.5f
+                "অভিমানী", "মন খারাপ" -> sin(phase * 1.8f) * 1.5f
                 "রাগী" -> sin(phase * 7f) * 2.2f
                 "ডেভেলপার", "পেশাদার", "শিক্ষক" -> sin(phase * 1.1f) * 1.2f
                 else -> sin(phase * 1.4f) * 2.5f
@@ -137,7 +137,7 @@ class AloAvatar3DView(context: Context, gender: String = "female") : GLSurfaceVi
             // Brows, eyes, pupils, nose and mouth on the front-facing plane.
             val eyeHeight = if (blink) 0.012f else when (mood) {
                 "রাগী" -> 0.052f
-                "অভিমানী" -> 0.062f
+                "অভিমানী", "মন খারাপ" -> 0.062f
                 "হাসিখুশি", "উৎসাহী" -> 0.088f
                 else -> if (listening) 0.092f else 0.075f
             }
