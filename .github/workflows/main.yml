@@ -13,6 +13,9 @@ on:
         required: false
         type: string
         default: ""
+concurrency:
+  group: alo-v8-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
