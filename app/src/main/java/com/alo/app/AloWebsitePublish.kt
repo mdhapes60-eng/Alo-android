@@ -83,8 +83,10 @@ object AloWebsitePublish {
                     try {
                         val status = request("GET", "$API/pages/builds/latest", token)
                         val state = status.optString("status")
-                        if (state == "built") { built = true; break }
-                        if (state == "errored") throw IllegalStateException("GitHub Pages build failed: " + status.optString("error", "unknown"))
+                        val builtCommit = status.optString("commit")
+                        if (state == "built" && (builtCommit.isBlank() || builtCommit == commit)) { built = true; break }
+                        if (state == "errored" && (builtCommit.isBlank() || builtCommit == commit))
+                            throw IllegalStateException("GitHub Pages build failed: " + status.optString("error", "unknown"))
                     } catch (e: Exception) {
                         if ((e.message ?: "").contains("build failed", true)) throw e
                     }
