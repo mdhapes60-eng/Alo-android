@@ -2198,6 +2198,7 @@ $logs
         try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, AloTaskService::class.java)) else startService(Intent(this, AloTaskService::class.java)) } catch (_: Exception) {}
         val name = p.getString("name", "") ?: ""
         val log = mutableListOf<String>()
+        var taskConfirmedComplete = false
         thread {
             try {
                 val jobId = v7.addJob(task)
@@ -2205,19 +2206,25 @@ $logs
                 for (step in 1..30) {
                     if (!agentOn) break
                     Thread.sleep(1500)
-                    val sysA = "তুমি একটি ফোন-চালানো এজেন্ট। ব্যবহারকারী" + (if (name.isNotEmpty()) " ($name)" else "") + "-র কাজ: $task\n" +
+                    val sysA = "তুমি একটি ফোন-চালানো এজেন্ট। কোনো SMS/WhatsApp draft খোলার পর নিজে Send চাপবে না; ব্যবহারকারী নিজে পাঠাবেন। কোনো কাজ সত্যিই শেষ হয়েছে কি না স্ক্রিন/ফলাফল দেখে যাচাই করবে। ব্যবহারকারী" + (if (name.isNotEmpty()) " ($name)" else "") + "-র কাজ: $task\n" +
                         "এ পর্যন্ত যা করেছ: " + (if (log.isEmpty()) "কিছু না" else log.joinToString("; ")) + "\n" +
                         "ফোনের স্ক্রিনে এখন যা দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + AloAccess.dump() + "\n\n" +
                         "পরের মাত্র একটি পদক্ষেপ বেছে শুধু একটি লাইনে দাও: ACTION|ছোট বাংলা বর্ণনা\n" +
                         "ACTION হতে পারে: OPEN:youtube বা tiktok বা facebook বা whatsapp বা maps, CLICK:বাটনের হুবহু লেখা, TYPE:লেখা, SCROLL:down বা up, BACK, HOME, WAIT, SMS:নম্বর::বার্তা, CALL:নম্বর, WA:নম্বর::বার্তা, FILES, APPS, DEVICE, REPORT, UNDO, ROUTINE, SKILL, ASK:প্রশ্ন, DONE:শেষ বার্তা।\n" +
-                        "কাজ স্পষ্ট না বুঝলে ASK দাও। টাকা পাঠানো, কেনা, মোছা, পাসওয়ার্ডের মতো ঝুঁকির কাজে আগে ASK দাও। কাজ শেষ হলে DONE দাও।"
+                        "কাজ স্পষ্ট না বুঝলে ASK দাও। টাকা পাঠানো, কেনা, মোছা, পাসওয়ার্ডের মতো ঝুঁকির কাজে আগে ASK দাও। DONE শুধু তখনই দেবে যখন স্ক্রিন/ফলাফল দেখে কাজটি সত্যিই সফল হয়েছে; কেবল চেষ্টা করলেই DONE নয়।"
                     val r = ask(sysA, listOf(Msg("user", "পরের পদক্ষেপ কী?", 0L))).trim().lines().first { it.isNotBlank() }
                     val act = r.substringBefore("|").trim()
                     val desc = if (r.contains("|")) r.substringAfter("|").trim() else act
                     val cmd = act.substringBefore(":").trim().uppercase()
                     val arg = act.substringAfter(":", "").trim()
                     when (cmd) {
-                        "DONE" -> { agentSay("✅ $arg"); recordWork("কাজ সম্পন্ন", arg, 100); ui.post { speak(arg) }; agentOn = false }
+                        "DONE" -> {
+                            taskConfirmedComplete = true
+                            agentSay("✅ $arg")
+                            recordWork("কাজ সম্পন্ন — ফলাফল যাচাই করা হয়েছে", arg, 100)
+                            ui.post { speak(arg) }
+                            agentOn = false
+                        }
                         "ASK" -> { recordWork("তোমার সিদ্ধান্তের অপেক্ষা", arg); ui.post { addMsg("model", arg); if (currentScreen != "work") bubble("model", arg); speak(arg) }; agentOn = false }
                         "OPEN" -> { agentSay("▶ $desc"); ui.post { runTags("[[open:$arg]]") }; Thread.sleep(1500) }
                         "CLICK" -> {
@@ -2234,10 +2241,18 @@ $logs
                             val number = arg.substringBefore("::").trim()
                             val message = arg.substringAfter("::", "").trim()
                             if (number.isBlank() || message.isBlank()) log.add("SMS নম্বর বা বার্তা অসম্পূর্ণ")
-                            else if (confirmBlocking("$number নম্বরে এই SMS পাঠাব?\n$message")) {
-                                @Suppress("DEPRECATION") val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
-                                sm.sendMultipartTextMessage(num(number), null, sm.divideMessage(message), null, null)
-                                log.add("SMS পাঠানো হয়েছে: $number")
+                            else if (confirmBlocking("$number নম্বরে SMS খসড়া খুলব?\n$message\nপাঠানোর আগে তুমি নিজে Send চাপবে।")) {
+                                ui.post {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(num(number))}"))
+                                            .putExtra("sms_body", message)
+                                        startActivity(intent)
+                                        log.add("SMS খসড়া খোলা হয়েছে; Send ব্যবহারকারী নিজে করবেন")
+                                    } catch (e: Exception) {
+                                        log.add("SMS অ্যাপ খোলা যায়নি: " + (e.message ?: ""))
+                                    }
+                                }
+                                agentOn = false
                             } else { agentOn = false; agentSay("SMS বাতিল করা হয়েছে।") }
                         }
                         "CALL" -> {
@@ -2263,12 +2278,20 @@ $logs
                         else -> log.add("একটা পদক্ষেপ বোঝা যায়নি")
                     }
                     v7.updateJob(jobId, "running", log.joinToString("; ").take(500))
-                    recordWork("ফোনে ধাপ সম্পাদন", desc, (10 + step * 2).coerceAtMost(85))
+                    recordWork("ফোনে ধাপ সম্পাদনের চেষ্টা", desc, currentWorkProgress.coerceIn(0, 85))
                     if (cmd != "DONE" && cmd != "ASK") log.add(desc)
                 }
                 if (agentOn) agentSay("অনেক ধাপ হয়ে গেছে, এখানে থামলাম। দরকার হলে আবার বলো।")
-                v7.updateJob(jobId, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
-                v7.recordTask(task, if (agentOn) "paused" else "done", log.joinToString("; ").take(500))
+                val finalStatus = when {
+                    taskConfirmedComplete -> "done"
+                    agentOn -> "paused"
+                    else -> "stopped_or_unverified"
+                }
+                v7.updateJob(jobId, finalStatus, log.joinToString("; ").take(500))
+                v7.recordTask(task, finalStatus, log.joinToString("; ").take(500))
+                if (!taskConfirmedComplete && !agentOn) {
+                    recordWork("কাজ থেমেছে — সম্পন্ন নিশ্চিত নয়", "কাজটি থামানো হয়েছে বা ফলাফল যাচাই হয়নি। সফল হয়েছে বলে ধরা হয়নি।")
+                }
             } catch (e: Exception) {
                 recordWork("কাজে ত্রুটি", e.message ?: "অজানা সমস্যা")
                 agentSay("কাজের মাঝে সমস্যা হলো: " + (e.message ?: "").take(80))
@@ -2499,9 +2522,10 @@ $currentFiles
                             if (AloAccess.inst != null) thread { for (i in 1..14) { Thread.sleep(700); if (AloAccess.click("Send", true) || AloAccess.click("পাঠান", true)) break } }
                         }
                     }
-                    "sms" -> { val n = num(a); guard("$n নম্বরে মেসেজ পাঠাব?\n\n$b") {
-                        @Suppress("DEPRECATION") val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
-                        sm.sendMultipartTextMessage(n, null, sm.divideMessage(b), null, null); toast("পাঠানো হয়েছে")
+                    "sms" -> { val n = num(a); guard("$n নম্বরে SMS খসড়া খুলব?\n\n$b\nSend তুমি নিজে চাপবে।") {
+                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(n)}"))
+                            .putExtra("sms_body", b)
+                        startActivity(intent)
                     } }
                     "tel" -> { val n = num(a); guard("$n নম্বরে কল করব?") { startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$n"))) } }
                     "copy" -> { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("alo", a)); toast("কপি হয়েছে") }
