@@ -795,6 +795,7 @@ $logs
             row("Gmail Account & Cloud Memory",
                 cloudAccount.currentUser()?.let { "${it.email} • " + if (it.emailVerified) "Verified" else "ইমেইল যাচাই বাকি" }
                     ?: if (cloudAccount.isConfigured()) "Login / নতুন account তৈরি করো" else "একবার Firebase Cloud Setup প্রয়োজন") { accountDialog() },
+            row("Firebase Cloud Setup", "Web API Key / Project ID পরিবর্তন বা ঠিক করো") { accountSetupDialog() },
             row("তোমার নাম", p.getString("name", "") ?: "দাও") { textDialog("তোমার নাম", "name", false) },
             row("Admin Owner Verification", if (cloudAccount.isAdmin()) "✅ Verified Admin: ${AloCloudAccount.ADMIN_EMAIL}" else "শুধু verified owner Gmail দিয়ে Admin login") { accountDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
