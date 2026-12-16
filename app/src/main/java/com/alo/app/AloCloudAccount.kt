@@ -78,6 +78,12 @@ class AloCloudAccount(private val context: Context) {
             .put("requestType", "VERIFY_EMAIL").put("idToken", token))
     }
 
+    fun sendPasswordReset(emailInput: String) {
+        val email = validEmail(emailInput)
+        postJson("$AUTH:sendOobCode?key=${apiKey()}", JSONObject()
+            .put("requestType", "PASSWORD_RESET").put("email", email))
+    }
+
     fun refreshVerification(): Boolean {
         val token = validIdToken()
         val response = postJson("$AUTH:lookup?key=${apiKey()}", JSONObject().put("idToken", token))
@@ -123,7 +129,12 @@ class AloCloudAccount(private val context: Context) {
         val user = currentUser() ?: return emptyList()
         if (!user.emailVerified || !isConfigured()) return emptyList()
         val project = prefs.getString("firebase_project_id", "").orEmpty()
-        val response = getJson(firestoreDocument(project, user.uid), validIdToken())
+        val response = try {
+            getJson(firestoreDocument(project, user.uid), validIdToken())
+        } catch (e: Exception) {
+            if ((e.message ?: "").contains("NOT_FOUND", true) || (e.message ?: "").contains("404")) return emptyList()
+            throw e
+        }
         val fields = response.optJSONObject("fields") ?: return emptyList()
         val raw = fields.optJSONObject("chatJson")?.optString("stringValue").orEmpty()
         if (raw.isBlank()) return emptyList()
