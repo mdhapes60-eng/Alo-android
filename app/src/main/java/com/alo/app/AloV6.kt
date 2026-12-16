@@ -323,12 +323,19 @@ $logs
     }
 
     private fun openWorkStudio(title: String, stage: String, detail: String) {
+        val alreadyInStudio = currentScreen == "work"
         currentWorkTitle = title.take(100)
-        currentWorkProgress = 0
-        workIndeterminate = true
-        workEvents.clear()
-        recordWork(stage, detail, 0, true)
-        show("work")
+        if (!alreadyInStudio) {
+            currentWorkProgress = 0
+            workIndeterminate = true
+            workEvents.clear()
+            show("work")
+        }
+        recordWork(stage, detail, if (alreadyInStudio) null else 0, if (alreadyInStudio) null else true)
+        val project = AloProjectEngine.latest(this)
+        if (project != null && currentScreen == "work") {
+            updateLiveProjectViews(project, project.files.lastOrNull(), project.files.size, project.files.size)
+        }
     }
 
     private fun recordWork(stage: String, detail: String, progress: Int? = null, indeterminate: Boolean? = null) {
