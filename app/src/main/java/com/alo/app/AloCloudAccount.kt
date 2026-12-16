@@ -102,23 +102,34 @@ class AloCloudAccount(private val context: Context) {
 
     fun syncConversation(messages: List<Triple<String, String, Long>>) {
         if (currentUser()?.emailVerified != true || !isConfigured()) return
-        val snapshot = JSONArray()
-        messages.takeLast(300).forEach { (role, text, at) ->
-            snapshot.put(JSONObject().put("r", role).put("t", text.take(12000)).put("at", at))
+        val snapshot = messages.takeLast(300).map { (role, text, at) ->
+            Triple(role, text.take(3000), at)
         }
-        val payload = snapshot.toString()
-        if (payload.toByteArray(Charsets.UTF_8).size > 750_000) return
+        val chunks = snapshot.chunked(40)
         thread(name = "alo-cloud-chat-sync") {
             try {
                 val user = currentUser() ?: return@thread
                 val project = prefs.getString("firebase_project_id", "").orEmpty()
-                val url = firestoreDocument(project, user.uid)
+                val token = validIdToken()
                 val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
                     .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-                patchJson(url, JSONObject().put("fields", JSONObject()
-                    .put("chatJson", JSONObject().put("stringValue", payload))
-                    .put("updatedAt", JSONObject().put("timestampValue", now))), validIdToken())
-                prefs.edit().putLong("account_last_sync", System.currentTimeMillis()).apply()
+                chunks.forEachIndexed { index, chunk ->
+                    val array = JSONArray()
+                    chunk.forEach { (role, text, at) ->
+                        array.put(JSONObject().put("r", role).put("t", text).put("at", at))
+                    }
+                    val document = firestoreDocument(project, user.uid, "chunk_" + index.toString().padStart(4, '0'))
+                    patchJson(document, JSONObject().put("fields", JSONObject()
+                        .put("chatJson", JSONObject().put("stringValue", array.toString()))
+                        .put("updatedAt", JSONObject().put("timestampValue", now))), token)
+                }
+                val meta = firestoreDocument(project, user.uid, "meta")
+                patchJson(meta, JSONObject().put("fields", JSONObject()
+                    .put("chunkCount", JSONObject().put("integerValue", chunks.size.toString()))
+                    .put("messageCount", JSONObject().put("integerValue", snapshot.size.toString()))
+                    .put("updatedAt", JSONObject().put("timestampValue", now))), token)
+                prefs.edit().putLong("account_last_sync", System.currentTimeMillis())
+                    .putBoolean("account_sync_pending", false).apply()
             } catch (_: Exception) {
                 prefs.edit().putBoolean("account_sync_pending", true).apply()
             }
@@ -129,23 +140,31 @@ class AloCloudAccount(private val context: Context) {
         val user = currentUser() ?: return emptyList()
         if (!user.emailVerified || !isConfigured()) return emptyList()
         val project = prefs.getString("firebase_project_id", "").orEmpty()
-        val response = try {
-            getJson(firestoreDocument(project, user.uid), validIdToken())
+        val token = validIdToken()
+        val meta = try {
+            getJson(firestoreDocument(project, user.uid, "meta"), token)
         } catch (e: Exception) {
             if ((e.message ?: "").contains("NOT_FOUND", true) || (e.message ?: "").contains("404")) return emptyList()
             throw e
         }
-        val fields = response.optJSONObject("fields") ?: return emptyList()
-        val raw = fields.optJSONObject("chatJson")?.optString("stringValue").orEmpty()
-        if (raw.isBlank()) return emptyList()
-        val array = JSONArray(raw)
-        return (0 until array.length()).mapNotNull { i ->
-            val item = array.optJSONObject(i) ?: return@mapNotNull null
-            val role = item.optString("r")
-            val text = item.optString("t")
-            if (role !in setOf("user", "model", "assistant") || text.isBlank()) null
-            else Triple(role, text, item.optLong("at"))
+        val fields = meta.optJSONObject("fields") ?: return emptyList()
+        val chunkCount = fields.optJSONObject("chunkCount")?.optString("integerValue")?.toIntOrNull()?.coerceIn(0, 25) ?: 0
+        val result = mutableListOf<Triple<String, String, Long>>()
+        for (index in 0 until chunkCount) {
+            val name = "chunk_" + index.toString().padStart(4, '0')
+            val chunk = getJson(firestoreDocument(project, user.uid, name), token)
+            val raw = chunk.optJSONObject("fields")?.optJSONObject("chatJson")?.optString("stringValue").orEmpty()
+            if (raw.isBlank()) continue
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val role = item.optString("r")
+                val text = item.optString("t")
+                if (role in setOf("user", "model", "assistant") && text.isNotBlank())
+                    result.add(Triple(role, text, item.optLong("at")))
+            }
         }
+        return result.takeLast(300)
     }
 
     private fun saveSession(response: JSONObject) {
@@ -191,8 +210,8 @@ class AloCloudAccount(private val context: Context) {
         return id
     }
 
-    private fun firestoreDocument(project: String, uid: String): String =
-        "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/aloUsers/$uid/private/chat"
+    private fun firestoreDocument(project: String, uid: String, document: String): String =
+        "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/aloUsers/$uid/conversations/$document"
 
     private fun validEmail(value: String): String {
         val email = value.trim().lowercase(Locale.US)
