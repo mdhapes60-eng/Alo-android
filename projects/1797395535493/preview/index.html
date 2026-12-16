@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>General Knowledge Quiz</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Start Screen -->
+    <section id="start-screen" class="screen">
+      <h1>General Knowledge Quiz</h1>
+      <p>Test your knowledge with 10 fun questions.</p>
+      <button id="start-btn" class="primary-btn">Start Quiz</button>
+    </section>
+
+    <!-- Question Screen -->
+    <section id="question-screen" class="screen hidden">
+      <div class="progress-bar">
+        Question <span id="current-question">1</span> of <span id="total-questions">10</span>
+      </div>
+      <div class="card">
+        <h2 id="question-text"></h2>
+        <div id="options" class="options"></div>
+      </div>
+      <div id="feedback" class="feedback hidden"></div>
+      <button id="next-btn" class="primary-btn hidden">Next</button>
+    </section>
+
+    <!-- Result Screen -->
+    <section id="result-screen" class="screen hidden">
+      <h1>Quiz Completed!</h1>
+      <p>Your Score: <span id="final-score"></span> / <span id="total-questions-2"></span></p>
+      <button id="restart-btn" class="primary-btn">Play Again</button>
+    </section>
+  </div>
+  <script src="../game.js"></script>
+</body>
+</html>
