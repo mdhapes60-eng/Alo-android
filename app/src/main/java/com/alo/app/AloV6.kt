@@ -1376,7 +1376,13 @@ $logs
             addMsg("model", "ঠিক আছে—স্টুডিও খুলে কাজ শুরু করছি।")
             openWorkStudio(t.take(90), "প্রজেক্ট শুরু", "তোমার অনুরোধ থেকে সরাসরি source generation শুরু হচ্ছে।")
             saveChat(); busy = false
-            executeProjectRequest(t, if (Regex("(game|গেম)", RegexOption.IGNORE_CASE).containsMatchIn(t)) "game" else "software")
+            val preferredKind = when {
+                Regex("(game|গেম|কুইজ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "game"
+                Regex("(website|web site|ওয়েবসাইট|ওয়েবসাইট)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "website"
+                Regex("(android|অ্যান্ড্রয়েড|অ্যান্ড্রয়েড|অ্যাপ|এপ)", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "android"
+                else -> "software"
+            }
+            executeProjectRequest(t, preferredKind)
             return
         }
         val taskId = v7.addJob(t)
@@ -1801,7 +1807,13 @@ $logs
         val editWords = Regex("(আপডেট|পরিবর্তন|সংশোধন|ফিক্স|ঠিক কর|নতুন ফিচার|যোগ কর|বদলে দাও|modify|update|edit|fix|add feature)", RegexOption.IGNORE_CASE)
         val isUpdate = existing != null && editWords.containsMatchIn(request)
         val workTitle = if (isUpdate) existing!!.title + " • আপডেট" else title
-        openWorkStudio(workTitle, if (isUpdate) "বিদ্যমান প্রজেক্ট বিশ্লেষণ" else "প্রজেক্ট বিশ্লেষণ", if (isUpdate) "সর্বশেষ প্রজেক্টের source পড়ে নির্দিষ্ট পরিবর্তন করা হবে।" else "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।")
+        if (currentScreen != "work") {
+            openWorkStudio(workTitle, if (isUpdate) "বিদ্যমান প্রজেক্ট বিশ্লেষণ" else "প্রজেক্ট বিশ্লেষণ", if (isUpdate) "সর্বশেষ প্রজেক্টের source পড়ে নির্দিষ্ট পরিবর্তন করা হবে।" else "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।")
+        } else {
+            currentWorkTitle = workTitle
+            recordWork(if (isUpdate) "বিদ্যমান প্রজেক্ট বিশ্লেষণ" else "প্রজেক্ট বিশ্লেষণ",
+                if (isUpdate) "সর্বশেষ প্রজেক্টের source পড়ে নির্দিষ্ট পরিবর্তন করা হবে।" else "AI-কে source code তৈরির নির্দেশ দেওয়া হচ্ছে।", 0, true)
+        }
         val jobId = v7.addJob(workTitle, if (isUpdate) "project_update" else "project_execution")
         thread(name = "alo-project-agent") {
             try {
@@ -1814,11 +1826,16 @@ $logs
 বর্তমান source:
 $currentFiles
 শুধু বৈধ JSON object ফেরত দেবে: {"project_name":"short name","kind":"website|android|game|software","files":[{"path":"relative/path","content":"complete file content"}]}
-- ১–২০টি সম্পূর্ণ source file; placeholder বা TODO নয়।
-- Website: index.html, style.css, app.js; responsive layout, বাস্তব navigation ও কার্যকর button।
-- Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17। একই UI-এর interactive visual mirror preview/index.html ও style.css দেবে, যাতে native app source-এর সঙ্গে preview তুলনা করা যায়।
-- Game: playable HTML5 Canvas game, game.js, style.css, touch ও keyboard controls; preview/index.html-এ playable preview। Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
-- নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক।
+- ১–২০টি সম্পূর্ণ source file; placeholder, TODO, lorem ipsum, ফাঁকা screen বা শুধু demo heading নয়।
+- প্রতিটি UI polished, modern, colorful ও responsive হবে; সাদা ফাঁকা canvas বা শুধু একটিমাত্র শিরোনাম গ্রহণযোগ্য নয়। উপযুক্ত background, card, spacing, typography, visual hierarchy ও meaningful content দাও।
+- প্রতিটি screen/section-এ বাস্তব content থাকবে। সব button-এর click/tap handler কার্যকর হতে হবে; dead button বা decorative-only control নয়। navigation সত্যিই section/screen বদলাবে।
+- Website: index.html, style.css, app.js; mobile-first responsive layout, header, navigation, hero, প্রয়োজনীয় content sections, footer, accessible labels, working links/buttons, form validation এবং meaningful empty/error states। CSS/JS সঠিকভাবে link করো; offline preview-ও render হতে হবে।
+- Android: settings.gradle.kts, root/app build.gradle.kts, Manifest, MainActivity.kt; AGP 8.5.2, Kotlin 1.9.24, compileSdk 34, minSdk 24, targetSdk 34, Java/Kotlin 17। MainActivity-তে requested feature-এর সম্পূর্ণ native UI, real click listeners, state updates, validation এবং প্রয়োজনীয় screen implement করো। একই feature-set-এর interactive visual mirror preview/index.html ও style.css দেবে।
+- Game/Quiz: playable HTML5 Canvas বা DOM game, game.js, style.css, preview/index.html; start screen, instructions, gameplay area, visible controls, score/progress, feedback, result/restart এবং touch + keyboard controls। Quiz হলে অন্তত ১০টি বাস্তব প্রশ্ন, প্রতিটি প্রশ্নে ৪টি selectable option, answer feedback, score, next question, progress indicator এবং result/restart screen থাকবে। কোনো প্রশ্ন/অপশন ফাঁকা বা placeholder নয়।
+- Counter app হলে শুরুতে সংখ্যা ০, দৃশ্যমান number display, আলাদা কার্যকর + ও − button এবং reset control; প্রতিটি tap-এ সংখ্যা বদলাবে।
+- request-এর সব feature-এর জন্য checklist ধরে implement করো। শেষে source audit করো: required files, non-empty UI, button handlers, mobile layout ও runtime error-এর সম্ভাবনা পরীক্ষা করে ঘাটতি থাকলে সংশোধন করো।
+- Game-এর জন্য playable preview বাধ্যতামূলক; Android APK চাইলে WebView wrapper এবং assets/www ফাইলসহ standalone Gradle project।
+- নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক। correctness ও completeness অগ্রাধিকার।
 """.trimIndent()
                 ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider-এ অনুরোধ পাঠানো হয়েছে; উত্তর আসা পর্যন্ত প্রকৃত শতাংশ দেখানো হবে না।", 20, true) }
                 ui.post {
