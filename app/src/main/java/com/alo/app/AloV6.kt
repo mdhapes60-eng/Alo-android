@@ -409,7 +409,7 @@ $logs
             val path = tv("ফাইল আসার অপেক্ষায়…", 11f, MUT)
             workCodePathView = path
             addView(path, lp(3))
-            val code = tv("ALO যখন বাস্তব source file লিখবে, সেই ফাইলের বিষয়বস্তু এখানে দেখাবে।", 11f, 0xFFE4DDF2.toInt()).apply {
+            val code = tv("AI-এর live response ও পরে তৈরি হওয়া প্রকৃত source file এখানে দেখাবে।", 11f, 0xFFE4DDF2.toInt()).apply {
                 typeface = Typeface.MONOSPACE
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 background = bg(0xFF100B19.toInt(), 10)
@@ -1150,11 +1150,81 @@ $logs
         return j
     }
 
-    private fun compatibleReply(url: String, key: String, model: String, sysText: String, history: List<Msg>, maxTokens: Int = 500): String {
+    private fun streamOpenAi(url: String, key: String, body: JSONObject, onDelta: (String) -> Unit): String {
+        body.put("stream", true)
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 120000
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Accept", "text/event-stream")
+        c.setRequestProperty("Authorization", "Bearer $key")
+        c.doOutput = true
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        if (code !in 200..299) {
+            val error = c.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+            c.disconnect()
+            throw IllegalStateException("AI stream HTTP $code: " + error.take(300))
+        }
+        val output = StringBuilder()
+        try {
+            c.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    if (!line.startsWith("data:")) return@forEach
+                    val data = line.substringAfter("data:").trim()
+                    if (data.isBlank() || data == "[DONE]") return@forEach
+                    val root = JSONObject(data)
+                    val choices = root.optJSONArray("choices") ?: return@forEach
+                    val delta = choices.optJSONObject(0)?.optJSONObject("delta") ?: return@forEach
+                    val piece = delta.optString("content", "")
+                    if (piece.isNotEmpty()) { output.append(piece); onDelta(piece) }
+                }
+            }
+        } finally { c.disconnect() }
+        if (output.isBlank()) throw IllegalStateException("AI stream থেকে কোনো লেখা আসেনি")
+        return output.toString()
+    }
+
+    private fun streamGemini(model: String, key: String, body: JSONObject, onDelta: (String) -> Unit): String {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse&key=$key"
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 120000
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Accept", "text/event-stream")
+        c.doOutput = true
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        if (code !in 200..299) {
+            val error = c.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+            c.disconnect()
+            throw IllegalStateException("Gemini stream HTTP $code: " + error.take(300))
+        }
+        val output = StringBuilder()
+        try {
+            c.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    if (!line.startsWith("data:")) return@forEach
+                    val data = line.substringAfter("data:").trim()
+                    if (data.isBlank()) return@forEach
+                    val candidates = JSONObject(data).optJSONArray("candidates") ?: return@forEach
+                    val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return@forEach
+                    for (i in 0 until parts.length()) {
+                        val piece = parts.optJSONObject(i)?.optString("text", "") ?: ""
+                        if (piece.isNotEmpty()) { output.append(piece); onDelta(piece) }
+                    }
+                }
+            }
+        } finally { c.disconnect() }
+        if (output.isBlank()) throw IllegalStateException("Gemini stream থেকে কোনো লেখা আসেনি")
+        return output.toString()
+    }
+
+    private fun compatibleReply(url: String, key: String, model: String, sysText: String, history: List<Msg>,
+                                maxTokens: Int = 500, onDelta: ((String) -> Unit)? = null): String {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
         history.forEach { messages.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-        val result = post(url, JSONObject().put("model", model).put("messages", messages).put("max_tokens", maxTokens), key)
-        return result.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+        val body = JSONObject().put("model", model).put("messages", messages).put("max_tokens", maxTokens)
+        return if (onDelta != null) streamOpenAi(url, key, body, onDelta)
+        else post(url, body, key).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
     }
 
     private fun claudeReply(key: String, sysText: String, history: List<Msg>, maxTokens: Int = 500): String {
@@ -1219,7 +1289,7 @@ $logs
         return chosen
     }
 
-    private fun ask(sysText: String = sys(), hist: List<Msg>? = null, maxOutputTokens: Int = 500): String {
+    private fun ask(sysText: String = sys(), hist: List<Msg>? = null, maxOutputTokens: Int = 500, onDelta: ((String) -> Unit)? = null): String {
         val h = hist ?: chat.drop(ctx).takeLast(14)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
@@ -1229,7 +1299,9 @@ $logs
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
                 val selectedModel = resolveGroqChatModel(gq)
-                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", selectedModel).put("messages", m).put("max_tokens", maxOutputTokens), gq)
+                val body = JSONObject().put("model", selectedModel).put("messages", m).put("max_tokens", maxOutputTokens)
+                if (onDelta != null) return streamOpenAi("https://api.groq.com/openai/v1/chat/completions", gq, body, onDelta)
+                val j = post("https://api.groq.com/openai/v1/chat/completions", body, gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
@@ -1245,6 +1317,7 @@ $logs
                 .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", maxOutputTokens))
             for (m in GEMINI) {
                 try {
+                    if (onDelta != null) return streamGemini(m, gk, body, onDelta)
                     val j = post("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$gk", body, null)
                     val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
                     val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
@@ -1260,7 +1333,7 @@ $logs
         for ((id, key, endpoint) in providers) {
             if (key.isBlank() || !(provider == "auto" || provider == id)) continue
             try {
-                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h, maxOutputTokens)
+                val answer = compatibleReply(endpoint.first, key, endpoint.second, sysText, h, maxOutputTokens, onDelta)
                 if (answer.isNotBlank()) return answer
             } catch (e: Exception) { errs.append("$id: ${e.message}; ") }
         }
@@ -1719,8 +1792,19 @@ $currentFiles
 - নিরাপদ, offline-first, কোনো secret hardcode নয়; relative paths, ../ নয়; JSON string escape সঠিক।
 """.trimIndent()
                 ui.post { recordWork(if (isUpdate) "প্রজেক্ট কোড আপডেট" else "কোড তৈরি", "AI provider-এ অনুরোধ পাঠানো হয়েছে; উত্তর আসা পর্যন্ত প্রকৃত শতাংশ দেখানো হবে না।", 20, true) }
-                val raw = ask(prompt, emptyList(), 6500)
-                ui.post { recordWork("Source যাচাই", "AI response এসেছে। JSON, file path ও content নিরাপত্তা যাচাই হচ্ছে।", 55, false) }
+                ui.post {
+                    workCodePathView?.text = "AI RESPONSE STREAM • provider থেকে লেখা আসছে"
+                    workCodeView?.text = ""
+                }
+                val raw = ask(prompt, emptyList(), 6500) { piece ->
+                    ui.post {
+                        if (currentScreen == "work") {
+                            workCodeView?.append(piece)
+                            workCodePathView?.text = "AI RESPONSE STREAM • ${workCodeView?.text?.length ?: 0} characters"
+                        }
+                    }
+                }
+                ui.post { recordWork("Source যাচাই", "AI stream শেষ। সম্পূর্ণ JSON ও file path যাচাই হচ্ছে।", 55, false) }
                 val onFileWritten: (AloProjectEngine.Project, File, Int, Int) -> Unit = { partial, file, index, total ->
                     ui.post {
                         updateLiveProjectViews(partial, file, index, total)
