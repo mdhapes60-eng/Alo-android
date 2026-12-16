@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>নাম ডিজাইন অ্যাপ – NameDesigner</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header class="site-header">
+        <h1>🖋️ NameDesigner</h1>
+        <p class="tagline">আপনার সৃজনশীলতার জন্য অনন্য নাম তৈরি করুন</p>
+    </header>
+    <main>
+        <section class="hero">
+            <h2>আপনার পছন্দের থিম নির্বাচন করুন</h2>
+            <form id="nameForm" novalidate>
+                <div class="form-group">
+                    <label for="adjectiveCount">অ্যাডজেকটিভের সংখ্যা (১‑৩):</label>
+                    <input type="number" id="adjectiveCount" name="adjectiveCount" min="1" max="3" value="2" required />
+                </div>
+                <div class="form-group">
+                    <label for="nounCount">নাউনের সংখ্যা (১‑২):</label>
+                    <input type="number" id="nounCount" name="nounCount" min="1" max="2" value="1" required />
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn primary">নাম জেনারেট করুন</button>
+                    <button type="reset" class="btn secondary">রিসেট</button>
+                </div>
+            </form>
+        </section>
+        <section class="results" id="results" hidden>
+            <h2>আপনার জেনারেটেড নামগুলো</h2>
+            <div class="card-list" id="cardList"></div>
+            <button id="newGenerate" class="btn primary">আবার তৈরি করুন</button>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <p>© 2026 NameDesigner • তৈরি করেছে <a href="https://github.com/" target="_blank" rel="noopener">OpenAI</a></p>
+    </footer>
+    <script src="app.js"></script>
+</body>
+</html>
