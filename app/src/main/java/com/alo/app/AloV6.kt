@@ -1266,7 +1266,15 @@ $logs
                         user.emailVerified -> "স্বাগতম, ${user.email}! তোমার Cloud Account সক্রিয় হয়েছে।"
                         else -> "Account তৈরি হয়েছে। Gmail-এর Firebase verification link খুলে ফিরে এসে Settings-এ ‘ইমেইল যাচাই করেছি’ চাপো।"
                     }
+                    val guestHistory = chat.toList()
                     chat.clear(); loadChat()
+                    val migratedKey = "account_migrated_${user.uid}"
+                    if (!p.getBoolean(migratedKey, false)) {
+                        if (chat.isEmpty() && guestHistory.isNotEmpty()) chat.addAll(guestHistory)
+                        p.edit().putBoolean(migratedKey, true).apply()
+                        ctx = chat.size
+                        if (chat.isNotEmpty()) saveChat()
+                    }
                     addMsg("model", welcome); show("chat"); bubble("model", welcome); speak(welcome)
                     if (user.emailVerified) restoreCloudConversation() else toast("Gmail verification প্রয়োজন")
                 }
