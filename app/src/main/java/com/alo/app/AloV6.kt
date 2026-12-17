@@ -3670,11 +3670,18 @@ class LiveService : Service() {
 {"name":"phone_do","description":"একই লাইভ কথোপকথন থেকে ALO-এর অনুমোদিত সব কাজ চালায়। অ্যাপ/ওয়েবসাইট/কোডিং কাজের জন্য [[agent:কাজের বিবরণ|সম্পূর্ণ brief]], গেমের জন্য [[game:প্রজেক্টের নাম|গেমের brief]], স্টুডিও খুলতে [[studio]]; অগ্রগতির জন্য [[game_status]] ও [[game_next:|পরীক্ষার নোট]] ব্যবহার করো। tag উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[ytupload]] [[screen]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]] [[apps]] [[files]] [[device]] [[report]] [[routine]] [[skill]] [[task:বহু-ধাপের কাজ]] [[owner]] [[build]]। build কেবল যাচাইকৃত মালিকের স্পষ্ট নির্দেশে বর্তমান ALO development branch-এর APK Build চালায়।","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
 ]}"""
     }
-    private var ws: WebSocket? = null
+    @Volatile private var ws: WebSocket? = null
+    @Volatile private var previousWs: WebSocket? = null
     private var rec: AudioRecord? = null
     private var track: AudioTrack? = null
     @Volatile private var run = false
     @Volatile private var ready = false
+    @Volatile private var reconnecting = false
+    @Volatile private var reconnectPending = false
+    @Volatile private var retryCount = 0
+    @Volatile private var sessionHandle: String? = null
+    @Volatile private var liveKey: String = ""
+    @Volatile private var livePrefs: SharedPreferences? = null
     @Volatile private var sharing = false
     @Volatile private var pgen = 0
     @Volatile private var muteUntil = 0L
@@ -3714,6 +3721,9 @@ class LiveService : Service() {
         val key = AloSecrets.get(this, "key")
         if (key.isBlank()) { say("❌ আগে Gemini key দাও"); stopAll(true); return }
         run = true
+        liveKey = key; livePrefs = p; retryCount = 0; reconnecting = false; reconnectPending = false
+        sessionHandle = null
+        p.edit().remove("liveSessionHandle").apply()
         thread { connect(key, p) }
     }
 
@@ -3730,7 +3740,7 @@ class LiveService : Service() {
                     if (m != null) for (j in 0 until m.length()) if (m.getString(j) == "bidiGenerateContent") ok = true
                     if (ok) names.add(o.getString("name"))
                 }
-                names.sortWith(compareBy<String>({ it.contains("native-audio") }, { !it.contains("flash") }))
+                names.sortWith(compareByDescending<String> { it.contains("native-audio", true) }.thenByDescending { it.contains("flash", true) })
                 list = names.joinToString(",")
                 p.edit().putString("liveModels", list).apply()
             } catch (e: Exception) { list = "" }
@@ -3740,43 +3750,120 @@ class LiveService : Service() {
         return l[p.getInt("liveIdx", 0) % l.size]
     }
 
-    private fun setup(model: String, p: SharedPreferences): JSONObject {
+    private fun setup(model: String, p: SharedPreferences, handle: String?): JSONObject {
+        val resume = JSONObject().put("transparent", true)
+        if (!handle.isNullOrBlank()) resume.put("handle", handle)
         val st = JSONObject().put("model", model)
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
                 .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", p.getString("gv", "Kore"))))))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", p.getString("liveSys", "তুমি আলো।")))))
             .put("tools", JSONArray().put(JSONObject(TOOLS)))
             .put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject())
+            .put("sessionResumption", resume)
             .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
         return JSONObject().put("setup", st)
     }
 
     private fun connect(key: String, p: SharedPreferences) {
+        if (!run) return
         val model = pickModel(key, p)
-        say("⏳ সংযোগ হচ্ছে…")
+        say(if (retryCount > 0) "🔄 লাইভ কথোপকথন পুনরায় যুক্ত হচ্ছে…" else "⏳ সংযোগ হচ্ছে…")
+        val handle = sessionHandle
         val req = Request.Builder().url("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key").build()
-        ws = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build().newWebSocket(req, object : WebSocketListener() {
-            override fun onOpen(w: WebSocket, r: Response) { w.send(setup(model, p).toString()) }
-            override fun onMessage(w: WebSocket, text: String) { handle(text) }
-            override fun onMessage(w: WebSocket, bytes: ByteString) { handle(bytes.utf8()) }
-            override fun onFailure(w: WebSocket, t: Throwable, r: Response?) { fail(t.message ?: "সংযোগ হয়নি", p) }
-            override fun onClosing(w: WebSocket, code: Int, reason: String) { w.close(code, reason); fail("$code $reason", p) }
+        previousWs = ws
+        val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+        ws = client.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(w: WebSocket, r: Response) {
+                if (w !== ws || !run) { w.close(1000, "stale connection"); return }
+                if (!w.send(setup(model, p, handle).toString())) scheduleReconnect("setup পাঠানো যায়নি", 500)
+            }
+            override fun onMessage(w: WebSocket, text: String) { if (w === ws) handle(text, p, w) }
+            override fun onMessage(w: WebSocket, bytes: ByteString) { if (w === ws) handle(bytes.utf8(), p, w) }
+            override fun onFailure(w: WebSocket, t: Throwable, r: Response?) {
+                if (w !== ws || !run) return
+                reconnecting = false
+                scheduleReconnect(t.message ?: "নেটওয়ার্ক সংযোগ বিচ্ছিন্ন", 800)
+            }
+            override fun onClosing(w: WebSocket, code: Int, reason: String) {
+                w.close(code, reason)
+                if (w === ws && run) { reconnecting = false; scheduleReconnect("$code $reason", 300) }
+            }
+            override fun onClosed(w: WebSocket, code: Int, reason: String) {
+                if (w === ws && run) { reconnecting = false; scheduleReconnect("$code $reason", 500) }
+            }
         })
     }
 
-    private fun fail(m: String, p: SharedPreferences) {
+    private fun scheduleReconnect(reason: String, delayMs: Long = 1000L) {
         if (!run) return
-        if (!ready) p.edit().putInt("liveIdx", p.getInt("liveIdx", 0) + 1).apply()
-        say("❌ লাইভ বন্ধ: " + m.take(150))
-        stopAll(true)
+        synchronized(this) {
+            if (reconnectPending) return
+            retryCount += 1
+            if (retryCount > 5) {
+                say("❌ লাইভ পুনরায় সংযোগ করা যায়নি: " + reason.take(100))
+                stopAll(true)
+                return
+            }
+            reconnectPending = true
+            reconnecting = true
+            ready = false
+            say("🔄 সংযোগ বিচ্ছিন্ন হয়েছে; কথোপকথন ফিরিয়ে আনার চেষ্টা চলছে…")
+            val wait = maxOf(delayMs, (500L shl (retryCount - 1).coerceAtMost(4)))
+            h.postDelayed({
+                reconnectPending = false
+                if (run) thread {
+                    val key = liveKey
+                    val prefs = livePrefs
+                    if (key.isNotBlank() && prefs != null) connect(key, prefs)
+                    else { reconnecting = false; say("❌ Live সেটিংস পাওয়া যায়নি"); stopAll(true) }
+                }
+            }, wait)
+        }
     }
 
-    private fun send(s: String) { ws?.send(s) }
+    private fun send(s: String) {
+        if (!run || !ready) return
+        val socket = ws
+        if (socket == null || !socket.send(s)) scheduleReconnect("অডিও/ডেটা পাঠানো যায়নি", 500)
+    }
 
-    private fun handle(t: String) {
+    private fun handle(t: String, p: SharedPreferences, source: WebSocket) {
         try {
             val j = JSONObject(t)
-            if (j.has("setupComplete")) { ready = true; startAudio(); say("🟢 আলো শুনছে, কথা বলো"); return }
+            j.optJSONObject("sessionResumptionUpdate")?.let { update ->
+                val token = update.optString("newHandle", update.optString("new_handle", ""))
+                if (update.optBoolean("resumable", false) && token.isNotBlank()) {
+                    sessionHandle = token
+                    p.edit().putString("liveSessionHandle", token).apply()
+                } else if (update.has("resumable")) {
+                    sessionHandle = null
+                    p.edit().remove("liveSessionHandle").apply()
+                }
+            }
+            if (j.has("goAway")) {
+                say("⏳ লাইভ সেশনের সংযোগ নবায়ন হচ্ছে…")
+                scheduleReconnect("সার্ভার সংযোগ নবায়নের অনুরোধ করেছে", 300)
+                return
+            }
+            if (j.has("error")) {
+                val error = j.optJSONObject("error")?.optString("message", "Live API error") ?: "Live API error"
+                if (!sessionHandle.isNullOrBlank()) {
+                    sessionHandle = null
+                    p.edit().remove("liveSessionHandle").apply()
+                }
+                reconnecting = false
+                scheduleReconnect(error, 500)
+                return
+            }
+            if (j.has("setupComplete")) {
+                val wasReconnecting = reconnecting
+                ready = true; reconnecting = false; reconnectPending = false; retryCount = 0
+                try { previousWs?.close(1000, "resumed") } catch (_: Exception) {}
+                previousWs = null
+                if (rec == null) startAudio()
+                say(if (wasReconnecting) "🟢 আগের লাইভ কথোপকথন আবার চালু হয়েছে" else "🟢 আলো শুনছে, কথা বলো")
+                return
+            }
             j.optJSONObject("toolCall")?.let { tc ->
                 val fc = tc.getJSONArray("functionCalls")
                 for (i in 0 until fc.length()) { val f = fc.getJSONObject(i); thread { tool(f.getString("id"), f.getString("name"), f.optJSONObject("args") ?: JSONObject()) } }
@@ -3801,7 +3888,7 @@ class LiveService : Service() {
                 if (u.isNotEmpty()) h.post { onText?.invoke("user", u) }
                 if (m.isNotEmpty()) h.post { onText?.invoke("model", m) }
             }
-        } catch (e: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("AloLiveService", "Live message parse failed", e) }
     }
 
     private fun apps(): List<Pair<String, String>> {
@@ -3831,11 +3918,13 @@ class LiveService : Service() {
     private fun startAudio() {
         try {
             val p = getSharedPreferences("alo", MODE_PRIVATE)
+            if (rec != null) return
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min * 2)
+            if (min <= 0) throw IllegalStateException("AudioRecord buffer size invalid: $min")
+            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 2560))
             rec = r; r.startRecording()
             thread {
-                val buf = ByteArray(3200)
+                val buf = ByteArray(1280) // 40 ms PCM packet at 16 kHz, mono, 16-bit
                 while (run) {
                     val n = try { r.read(buf, 0, buf.size) } catch (e: Exception) { -1 }
                     if (n <= 0) continue
@@ -3906,7 +3995,9 @@ class LiveService : Service() {
     }
 
     private fun stopAll(quiet: Boolean) {
-        run = false; ready = false
+        run = false; ready = false; reconnecting = false; reconnectPending = false
+        sessionHandle = null; liveKey = ""; livePrefs = null
+        try { getSharedPreferences("alo", MODE_PRIVATE).edit().remove("liveSessionHandle").apply() } catch (_: Exception) {}
         speechStop?.let { h.removeCallbacks(it) }
         speechStop = null
         h.post { onSpeechState?.invoke(false) }
@@ -3915,7 +4006,8 @@ class LiveService : Service() {
         try { track?.stop(); track?.release() } catch (e: Exception) {}
         track = null
         try { ws?.close(1000, "bye") } catch (e: Exception) {}
-        ws = null
+        try { previousWs?.close(1000, "bye") } catch (e: Exception) {}
+        ws = null; previousWs = null
         stopScreen()
         say("⚪ লাইভ বন্ধ")
         try { stopForeground(Service.STOP_FOREGROUND_REMOVE) } catch (e: Exception) {}
