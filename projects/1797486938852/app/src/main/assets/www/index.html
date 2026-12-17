@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ঢাকা রেসিং - Dhaka Racing Open World</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Start screen -->
+  <div id="start-screen" class="overlay">
+    <div class="card">
+      <h1>ঢাকা রেসিং (Dhaka Racing)</h1>
+      <p>ঢাকার বাস্তবসম্মত ওপেন ওয়ার্ল্ড গেম। রিকশা, সিএনজি, বাস এবং হেঁটে ঘুরে বেড়ান গুলশান, মতিঝিল ও পুরান ঢাকার রাস্তাঘাট, মসজিদ, মাদ্রাসা ও স্টুডিও।</p>
+      <button id="start-btn" class="primary-btn">গেম শুরু করুন</button>
+    </div>
+  </div>
+
+  <!-- Game over / Restart screen -->
+  <div id="gameover-screen" class="overlay hidden">
+    <div class="card">
+      <h1>গেম ওভার (Game Over)</h1>
+      <p id="final-score-text">আপনার স্কোর: ০</p>
+      <button id="restart-btn" class="primary-btn">পুনরায় শুরু করুন (Restart)</button>
+    </div>
+  </div>
+
+  <!-- Game canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- UI overlay -->
+  <div id="ui-overlay" class="hidden">
+    <div id="joystick" class="joystick"></div>
+    <div class="top-controls">
+      <button id="mode-btn" class="ctrl-btn">হাঁটুন (Walk)</button>
+      <button id="horn-btn" class="ctrl-btn horn">হর্ন (Horn)</button>
+    </div>
+    <div id="minimap-container" class="minimap">
+      <canvas id="minimap-canvas" width="120" height="120"></canvas>
+    </div>
+    <div id="hud-info" class="hud">
+      <span id="location-name">স্থান: মতিঝিল চত্বর</span> |
+      <span id="score-display">স্কোর: 0</span> |
+      <span id="money-display">টাকা: ৳৫০০</span>
+    </div>
+  </div>
+
+  <script src="joystick.js"></script>
+  <script src="world.js"></script>
+  <script src="game.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
