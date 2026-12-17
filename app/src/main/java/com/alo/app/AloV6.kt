@@ -54,6 +54,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.AudioRecord
 import android.media.ImageReader
 import android.media.MediaRecorder
+import android.media.MediaMetadataRetriever
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import androidx.media3.common.MediaItem
@@ -1031,25 +1032,46 @@ $logs
         }
     }
 
+    private fun readVideoDurationMs(uri: Uri): Long? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?.takeIf { it > 0L }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
+
     private fun showVideoTrimDialog(uri: Uri) {
+        val durationMs = readVideoDurationMs(uri)
+        val suggestedEnd = if (durationMs != null) minOf(30_000L, durationMs) / 1000.0 else 30.0
         val startInput = EditText(this).apply {
-            hint = "শুরু (সেকেন্ড), যেমন 0"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "শুরু (সেকেন্ড), যেমন 0 বা 1.5"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText("0")
         }
         val endInput = EditText(this).apply {
             hint = "শেষ (সেকেন্ড), যেমন 30"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText("30")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(String.format(Locale.US, "%.3f", suggestedEnd).trimEnd('0').trimEnd('.'))
+        }
+        val durationLabel = if (durationMs != null) {
+            "ভিডিওর দৈর্ঘ্য: " + String.format(Locale.US, "%.2f সেকেন্ড", durationMs / 1000.0)
+        } else {
+            "ভিডিওর দৈর্ঘ্য পড়া যায়নি; Render-এর সময় Android যাচাই করবে।"
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(tv("শুরু হওয়ার সময় (সেকেন্ড)", 12f, MUT))
+            addView(tv(durationLabel, 12f, MUT))
+            addView(tv("শুরু হওয়ার সময় (সেকেন্ড)", 12f, MUT), lp(8))
             addView(startInput, lp(4))
-            addView(tv("শেষ হওয়ার সময় (সেকেন্ড)", 12f, MUT))
+            addView(tv("শেষ হওয়ার সময় (সেকেন্ড)", 12f, MUT), lp(8))
             addView(endInput, lp(4))
-            addView(tv("এই ধাপে নির্বাচিত অংশ MP4 হিসেবে Render হবে।", 11f, MUT))
+            addView(tv("নির্বাচিত অংশ MP4 হিসেবে Render হবে। দশমিক সময়ও দেওয়া যাবে।", 11f, MUT), lp(8))
         }
         AlertDialog.Builder(this).setTitle("✂️ Video Trim")
             .setView(panel)
@@ -1058,14 +1080,20 @@ $logs
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val start = startInput.text.toString().toLongOrNull()
-                        val end = endInput.text.toString().toLongOrNull()
-                        if (start == null || end == null || start < 0L || end <= start) {
-                            toast("সময় ঠিকভাবে দাও—শেষের সময় শুরুর চেয়ে বেশি হতে হবে")
+                        val range = AloVideoTrimRange.parse(
+                            startInput.text.toString(),
+                            endInput.text.toString(),
+                            durationMs
+                        )
+                        if (range == null) {
+                            val message = if (durationMs != null)
+                                "সময় ঠিক করো: শুরু ০ বা তার বেশি, শেষ শুরুর পরে এবং ভিডিওর দৈর্ঘ্যের মধ্যে হতে হবে।"
+                            else "সময় ঠিক করো: শেষের সময় শুরুর চেয়ে বেশি হতে হবে।"
+                            toast(message)
                             return@setOnClickListener
                         }
-                        pendingVideoTrimStartMs = start * 1000L
-                        pendingVideoTrimEndMs = end * 1000L
+                        pendingVideoTrimStartMs = range.first
+                        pendingVideoTrimEndMs = range.second
                         pendingVideoRenderUri = uri
                         val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)

@@ -6,6 +6,25 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+
+class AloVideoTrimRangeTest {
+    @Test fun acceptsFractionalSecondRangesWithinDuration() {
+        assertEquals(1500L to 4200L, AloVideoTrimRange.parse("1.5", "4.2", 5000L))
+    }
+
+    @Test fun rejectsInvalidOrReversedRanges() {
+        assertEquals(null, AloVideoTrimRange.parse("-1", "3", 5000L))
+        assertEquals(null, AloVideoTrimRange.parse("3", "3", 5000L))
+        assertEquals(null, AloVideoTrimRange.parse("abc", "4", 5000L))
+        assertEquals(null, AloVideoTrimRange.parse("0", "NaN", 5000L))
+    }
+
+    @Test fun rejectsEndBeyondKnownVideoDuration() {
+        assertEquals(null, AloVideoTrimRange.parse("0", "5.01", 5000L))
+        assertEquals(0L to 5000L, AloVideoTrimRange.parse("0", "5", 5000L))
+    }
+}
+
 class AloMoodEngineTest {
     @Test fun resolvesBengaliMoodCommands() {
         assertEquals("রোমান্টিক", AloMoodEngine.resolveCommand("রোমান্টিক মুডে চলে যাও"))
