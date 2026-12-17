@@ -4001,7 +4001,27 @@ class LiveService : Service() {
             h.postDelayed(idle, (b.size / 48L + 180L).coerceAtLeast(250L))
         }
         val g = pgen; val t = track
-        playEx.execute { if (g == pgen) try { t?.write(b, 0, b.size) } catch (e: Exception) {} }
+        playEx.execute {
+            if (g != pgen || t == null) return@execute
+            // AudioTrack may accept fewer bytes than requested. Keep writing the
+            // remainder; a single partial write can otherwise chop Bengali speech.
+            var offset = 0
+            try {
+                while (offset < b.size && g == pgen) {
+                    val written = t.write(b, offset, b.size - offset)
+                    if (written <= 0) {
+                        android.util.Log.w("AloLiveService", "AudioTrack write stopped: $written")
+                        break
+                    }
+                    offset += written
+                }
+                if (offset < b.size && g == pgen) {
+                    android.util.Log.w("AloLiveService", "Audio packet incomplete: $offset/${b.size}")
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("AloLiveService", "Audio playback failed", e)
+            }
+        }
     }
 
     private fun startScreen(rc: Int, data: Intent?) {
