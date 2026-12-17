@@ -3100,10 +3100,28 @@ class AloAccess : AccessibilityService() {
         }
         fun type(t: String): Boolean {
             val root = inst?.rootInActiveWindow ?: return false
-            var target: AccessibilityNodeInfo? = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            if (target == null) walk(root) { n -> if (n.isEditable) { target = n; true } else false }
-            val b = Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t)
-            return target?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b) == true
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            // Never redirect text into another field when the focused field is a password.
+            if (focused?.isPassword == true) return false
+            var target: AccessibilityNodeInfo? = focused?.takeIf {
+                AloActionSafety.canTypeInto(it.isEditable, it.isPassword, it.isVisibleToUser)
+            }
+            if (target == null) walk(root) { n ->
+                if (AloActionSafety.canTypeInto(n.isEditable, n.isPassword, n.isVisibleToUser)) {
+                    target = n
+                    true
+                } else false
+            }
+            val safeTarget = target ?: return false
+            if (Build.VERSION.SDK_INT >= 26) {
+                val hint = safeTarget.hintText?.toString().orEmpty()
+                val label = (safeTarget.text?.toString().orEmpty() + " " +
+                    safeTarget.contentDescription?.toString().orEmpty() + " " + hint)
+                if (AloActionSafety.isSensitiveInputLabel(label)) return false
+            }
+            val b = Bundle()
+            b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t)
+            return safeTarget.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
         }
         fun scroll(fwd: Boolean): Boolean {
             val root = inst?.rootInActiveWindow ?: return false
