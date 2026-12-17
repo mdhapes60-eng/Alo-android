@@ -1,0 +1,178 @@
+/* Reset & base */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    line-height: 1.6;
+    color: #333;
+    background: #f5f7fa;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+/* Header */
+.site-header {
+    background: #1976d2;
+    color: #fff;
+    padding: 1rem 2rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+.site-header h1 {
+    font-size: 1.5rem;
+}
+.site-header nav ul {
+    list-style: none;
+    display: flex;
+    gap: 1.5rem;
+}
+.site-header nav a {
+    color: #fff;
+    text-decoration: none;
+    font-weight: 500;
+    position: relative;
+}
+.site-header nav a.active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -4px;
+    width: 100%;
+    height: 2px;
+    background: #ffeb3b;
+}
+/* Hero */
+.hero {
+    background: linear-gradient(135deg, #42a5f5, #1e88e5);
+    color: #fff;
+    padding: 4rem 2rem;
+    text-align: center;
+    border-radius: 8px;
+    margin: 2rem;
+}
+.hero h2 {font-size: 2rem; margin-bottom: .5rem;}
+.hero p {margin-bottom: 1.5rem;}
+.cta {
+    background: #ffeb3b;
+    color: #212121;
+    border: none;
+    padding: .75rem 1.5rem;
+    font-size: 1rem;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background .2s;
+}
+.cta:hover {background: #fdd835;}
+/* Sections */
+.section {
+    display: none;
+    padding: 2rem;
+    animation: fadeIn .3s forwards;
+}
+.section.active {display: block;}
+
+h2 {margin-bottom: 1rem; color: #1976d2;}
+
+/* Forms */
+.card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    max-width: 500px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+}
+label {font-weight: 600;}
+input[type="file"], textarea {
+    padding: .5rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 1rem;
+    width: 100%;
+}
+button.primary {
+    background: #1976d2;
+    color: #fff;
+    border: none;
+    padding: .75rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 1rem;
+    margin-top: .5rem;
+    transition: background .2s;
+}
+button.primary:hover {background: #1565c0;}
+.error {color: #d32f2f;}
+.success {color: #388e3c;}
+
+/* Grid for app cards */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+.app-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 1rem;
+    box-shadow: 0 1px 5px rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.app-card h3 {font-size: 1.1rem; margin-bottom: .5rem; color: #212121;}
+.app-card p {flex-grow: 1; font-size: .9rem; color: #555;}
+.app-card .actions {
+    margin-top: .5rem;
+    display: flex;
+    gap: .5rem;
+}
+.app-card button {
+    flex: 1;
+    background: #1976d2;
+    color: #fff;
+    border: none;
+    padding: .5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: .9rem;
+    transition: background .2s;
+}
+.app-card button:hover {background: #1565c0;}
+.placeholder {text-align: center; margin-top: 2rem; color: #777;}
+
+/* Footer */
+.site-footer {
+    margin-top: auto;
+    background: #212121;
+    color: #ccc;
+    text-align: center;
+    padding: .75rem;
+    font-size: .85rem;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    .site-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .hero {margin: 1rem; padding: 2rem 1rem;}
+    .card {padding: 1rem;}
+}
+
+@keyframes fadeIn {from {opacity:0;} to {opacity:1;}}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini Play Store</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header class="site-header">
+        <h1>Mini Play Store</h1>
+        <nav>
+            <ul>
+                <li><a href="#home" class="nav-link active">Home</a></li>
+                <li><a href="#upload" class="nav-link">Upload App</a></li>
+                <li><a href="#myapps" class="nav-link">My Apps</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <!-- Home Section -->
+        <section id="home" class="section active">
+            <div class="hero">
+                <h2>Discover & Share Android Apps</h2>
+                <p>Upload your APKs, browse community uploads, and download what you need – all offline.</p>
+                <button class="cta" data-target="#upload">Get Started</button>
+            </div>
+        </section>
+
+        <!-- Upload Section -->
+        <section id="upload" class="section">
+            <h2>Upload an App</h2>
+            <form id="uploadForm" class="card">
+                <label for="appFile">Select APK (max 10 MB):</label>
+                <input type="file" id="appFile" accept=".apk" required />
+                <label for="appDesc">Description (optional):</label>
+                <textarea id="appDesc" rows="3" placeholder="Write a short description…"></textarea>
+                <button type="submit" class="primary">Upload</button>
+                <p class="error" id="uploadError" hidden></p>
+                <p class="success" id="uploadSuccess" hidden>App uploaded successfully!</p>
+            </form>
+        </section>
+
+        <!-- My Apps Section -->
+        <section id="myapps" class="section">
+            <h2>My Apps</h2>
+            <div id="appsContainer" class="grid">
+                <!-- Cards will be injected by app.js -->
+            </div>
+            <p id="noAppsMsg" class="placeholder">No apps uploaded yet.</p>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>© 2026 Mini Play Store – Offline‑first demo.</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
