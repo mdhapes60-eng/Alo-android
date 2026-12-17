@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -101,6 +102,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var micBtn: TextView? = null
     private var liveBtn: TextView? = null
     private var studioVideoUri: Uri? = null
+    private val studioMediaUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
     private var pendingProjectZip: File? = null
     private var pendingProjectApk: File? = null
@@ -1058,6 +1060,55 @@ $logs
             try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 730) }
             catch (e: Exception) { toast("ভিডিও বাছাই করা যাচ্ছে না") }
         }, lp(4))
+        val mediaList = tv("এখনো কোনো ছবি বা ভিডিও নির্বাচন করা হয়নি।", 11f, MUT)
+        root.addView(tv("🖼️ Gallery থেকে একাধিক ছবি ও ভিডিও", 15f, TX, true), lp(12))
+        root.addView(btn("＋ ছবি / ভিডিও একসঙ্গে নির্বাচন করো", CARD) {
+            try {
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(pick, 744)
+            } catch (e: Exception) { toast("Gallery picker খোলা যায়নি: " + (e.message ?: "").take(100)) }
+        }, lp(4))
+        root.addView(mediaList, lp(4))
+        root.addView(btn("✨ নির্বাচিত মিডিয়ার Video Storyboard তৈরি করো") {
+            if (studioMediaUris.isEmpty()) { toast("আগে Gallery থেকে ছবি বা ভিডিও নির্বাচন করো"); return@btn }
+            val details = studioMediaUris.take(30).mapIndexed { index, uri ->
+                val name = try {
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    } ?: "Media ${index + 1}"
+                } catch (_: Exception) { "Media ${index + 1}" }
+                val mime = contentResolver.getType(uri) ?: "unknown"
+                "${index + 1}. $name ($mime)"
+            }.joinToString("\\n")
+            val instruction = """তুমি ALO Creator Studio-এর Video Story Producer।
+ব্যবহারকারীর নির্বাচিত মিডিয়ার তালিকা:
+$details
+শুধু metadata দেখে কোনো ছবির দৃশ্য, মানুষ, স্থান বা ভিডিওর ঘটনা কল্পনা করবে না। যা জানা নেই তা স্পষ্টভাবে 'মিডিয়া দেখে যাচাই করতে হবে' বলবে।
+বাংলায় একটি ব্যবহারযোগ্য ভিডিও পরিকল্পনা তৈরি করো:
+১) সম্ভাব্য গল্পের ধারণা ও ক্রম (শুধু filename/type থেকে অনুমানযোগ্য সীমার মধ্যে)
+২) প্রতিটি clip/ছবির প্রস্তাবিত অবস্থান ও আনুমানিক duration
+৩) narration/voiceover draft
+৪) on-screen caption
+৫) title, description, relevant hashtags
+৬) YouTube long video এবং Shorts/Reels কাটার প্রস্তাব
+এটি storyboard/পরিকল্পনা—এখনো rendered video নয়।"""
+            status.text = "⏳ নির্বাচিত মিডিয়ার তালিকা দিয়ে storyboard তৈরি হচ্ছে…"
+            thread(name = "alo-gallery-storyboard") {
+                val answer = try { ask(instruction, emptyList(), 5000) }
+                    catch (e: Exception) { "ত্রুটি: " + (e.message ?: "AI উত্তর পাওয়া যায়নি") }
+                ui.post {
+                    result.setText(answer)
+                    status.text = if (answer.startsWith("ত্রুটি:")) "❌ Storyboard তৈরি হয়নি" else "✅ Storyboard খসড়া তৈরি হয়েছে। এটি এখনো ভিডিও render করেনি।"
+                }
+            }
+        }, lp(6))
+        root.addView(tv("গোপনীয়তা: নির্বাচিত ফাইলের URI ফোনে ব্যবহৃত হয়। Storyboard তৈরিতে শুধু ফাইলের নাম ও ধরন AI-কে পাঠানো হয়; ছবির দৃশ্য বিশ্লেষণ বা ভিডিও render এই ধাপে হয় না।", 10f, MUT), lp(4))
         root.addView(btn("🚀 নির্বাচিত প্ল্যাটফর্মে Share করো") {
             val uri = studioVideoUri
             if (uri == null) { toast("আগে ভিডিও নির্বাচন করো"); return@btn }
@@ -2060,6 +2111,22 @@ $logs
                 studioStatus?.text = if (studioVideoUri != null)
                     "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
                 else "ভিডিও নির্বাচন বাতিল হয়েছে।"
+            }
+            744 -> if (resultCode == Activity.RESULT_OK && data != null) {
+                val picked = mutableListOf<Uri>()
+                data.clipData?.let { clips ->
+                    for (i in 0 until clips.itemCount) picked.add(clips.getItemAt(i).uri)
+                }
+                if (picked.isEmpty() && data.data != null) picked.add(data.data!!)
+                picked.forEach { uri ->
+                    if (studioMediaUris.size < 30 && !studioMediaUris.contains(uri)) {
+                        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                        studioMediaUris.add(uri)
+                    }
+                }
+                studioStatus?.text = if (studioMediaUris.isNotEmpty())
+                    "✅ ${studioMediaUris.size}টি ছবি/ভিডিও নির্বাচন করা হয়েছে। Storyboard তৈরি করতে পারো।"
+                else "কোনো মিডিয়া নির্বাচন করা হয়নি।"
             }
             731 -> if (resultCode == Activity.RESULT_OK && data?.data != null) shareVideoToYouTube(data.data!!)
             740 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
