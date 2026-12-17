@@ -2933,7 +2933,8 @@ $details
             else -> 1.0f to 1.0f
         }
         try { tts.setPitch(voiceStyle.first); tts.setSpeechRate(voiceStyle.second) } catch (_: Exception) {}
-        val parts = Regex("[^।?!.\n]+[।?!.\n]*").findAll(t).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
+        val maxInput = (TextToSpeech.getMaxSpeechInputLength() - 100).coerceAtLeast(500)
+        val parts = AloStoryEngine.chunks(t, maxInput)
         parts.forEachIndexed { i, x -> tts.speak(x, TextToSpeech.QUEUE_ADD, null, if (i == parts.lastIndex) "last" else "p$i") }
     }
 
