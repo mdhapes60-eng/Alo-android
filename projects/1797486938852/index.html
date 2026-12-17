@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bangla City Explorer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Start screen ---------------------------------------------------- -->
+  <div id="start-screen" class="overlay">
+    <h1>Bangla City Explorer</h1>
+    <p>Explore a tiny block of Dhaka with a rickshaw, a cycle and on foot.</p>
+    <button id="start-btn" class="primary-btn">Start Game</button>
+  </div>
+
+  <!-- Game canvas ------------------------------------------------------ -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- UI overlay ------------------------------------------------------- -->
+  <div id="ui-overlay" class="hidden">
+    <div id="joystick" class="joystick"></div>
+    <button id="mode-btn" class="mode-btn">Walk</button>
+    <div id="minimap" class="minimap"></div>
+  </div>
+
+  <script src="joystick.js"></script>
+  <script src="world.js"></script>
+  <script src="game.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
