@@ -218,3 +218,28 @@ class AloSubtitleSrtTest {
         assertNull(AloSubtitleSrt.build("Caption", 0L, 120001L))
     }
 }
+
+class AloStoryEngineTest {
+    @Test fun detectsStoryRequestsWithoutChangingOtherRoutes() {
+        assertTrue(AloStoryEngine.isStoryRequest("আমাকে একটা ভয়ের গল্প বলো"))
+        assertTrue(AloStoryEngine.isStoryRequest("রাক্ষসের গল্প শুনতে চাই"))
+        assertFalse(AloStoryEngine.isStoryRequest("ফোনের সেটিংস খুলে দাও"))
+    }
+
+    @Test fun horrorAndDemonStoriesHaveDistinctVoiceDirections() {
+        assertTrue(AloStoryEngine.instruction("একটা ভুতের গল্প বলো").contains("ALO_WHISPER"))
+        assertTrue(AloStoryEngine.instruction("রাক্ষসের গল্প বলো").contains("ALO_DEMON"))
+        assertTrue(AloStoryEngine.deliveryFor("WHISPER").contains("whisper"))
+        assertTrue(AloStoryEngine.deliveryFor("DEMON").contains("deep"))
+    }
+
+    @Test fun stripsVoiceMarkersAndSplitsSpeechIntoSafeChunks() {
+        val raw = "[[ALO_WHISPER]]চুপ! কেউ আসছে।[[ALO_NARRATOR]]দরজা খুলে গেল।"
+        assertEquals("চুপ! কেউ আসছে।দরজা খুলে গেল।", AloStoryEngine.cleanForDisplay(raw))
+        val parts = AloStoryEngine.speechSegments(raw)
+        assertEquals(2, parts.size)
+        assertEquals("WHISPER", parts[0].marker)
+        assertEquals("NARRATOR", parts[1].marker)
+        assertTrue(AloStoryEngine.chunks("বাংলা বাক্য। ".repeat(100), 120).all { it.length <= 120 })
+    }
+}

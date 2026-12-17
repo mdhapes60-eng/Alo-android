@@ -24,7 +24,7 @@ object AloMoodEngine {
     /** English delivery directions are used by Gemini TTS; the spoken words remain Bengali. */
     fun ttsStyle(name: String?): String = when (name) {
         "রোমান্টিক" -> "Speak in natural, intimate Bangladeshi Bengali with a warm smile, soft breathy tenderness, affectionate confidence and gentle playful teasing. Vary emphasis naturally; sound emotionally present, never monotonous or overly theatrical: "
-        "হাসিখুশি" -> "Speak in lively, bright, spontaneous Bangladeshi Bengali, smiling audibly with playful rhythm and light laughter only where it feels natural: "
+        "হাসিখুশি" -> "Speak in lively, bright, spontaneous Bangladeshi Bengali, smiling audibly with playful rhythm, natural warm chuckles and light breathy laughter where it fits; do not sound like a text reader: "
         "অভিমানী" -> "Speak in a sweet, lightly sulky and teasing Bangladeshi Bengali tone, with gentle playful pauses, then soften warmly: "
         "রাগী" -> "Speak firmly and directly in Bangladeshi Bengali with controlled mild irritation, crisp articulation and no shouting: "
         "বন্ধুত্ব", "বন্ধু" -> "Speak in relaxed, natural Bangladeshi Bengali like a trusted close friend, conversational and warm: "
