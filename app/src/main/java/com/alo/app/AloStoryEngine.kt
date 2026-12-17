@@ -35,6 +35,11 @@ object AloStoryEngine {
         """.trimIndent()
     }
 
+    fun isStoryEnding(text: String): Boolean {
+        val tail = text.takeLast(350).lowercase()
+        return Regex("গল্পের এখানেই শেষ|এখানেই গল্পের সমাপ্তি|এই ছিল (আজকের )?গল্প|গল্পটি এখানেই শেষ|সমাপ্ত$|শেষ হলো$|শেষ হয়ে গেল$|শেষ হয়ে গেল$").containsMatchIn(tail)
+    }
+
     fun cleanForDisplay(text: String): String = markerRegex.replace(text, " ").replace(Regex("\\s+"), " ").trim()
 
     fun speechSegments(text: String): List<SpeechSegment> {

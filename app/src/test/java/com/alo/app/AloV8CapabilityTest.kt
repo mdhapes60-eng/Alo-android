@@ -233,6 +233,11 @@ class AloStoryEngineTest {
         assertTrue(AloStoryEngine.deliveryFor("DEMON").contains("deep"))
     }
 
+    @Test fun detectsExplicitStoryEndingOnlyNearTheEnd() {
+        assertTrue(AloStoryEngine.isStoryEnding("অনেক ঘটনা শেষে গল্পের এখানেই শেষ।"))
+        assertFalse(AloStoryEngine.isStoryEnding("শেষ পর্যন্ত তারা বাড়ির দিকে গেল।"))
+    }
+
     @Test fun stripsVoiceMarkersAndSplitsSpeechIntoSafeChunks() {
         val raw = "[[ALO_WHISPER]]চুপ! কেউ আসছে।[[ALO_NARRATOR]]দরজা খুলে গেল।"
         assertEquals("চুপ! কেউ আসছে। দরজা খুলে গেল।", AloStoryEngine.cleanForDisplay(raw))

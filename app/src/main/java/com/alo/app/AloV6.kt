@@ -3694,6 +3694,9 @@ class LiveService : Service() {
     private val userBuf = StringBuilder()
     private val modelBuf = StringBuilder()
     private var speechStop: Runnable? = null
+    @Volatile private var liveStoryMode = false
+    @Volatile private var liveStoryContinuations = 0
+    private val maxLiveStoryContinuations = 4
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -3723,7 +3726,8 @@ class LiveService : Service() {
         if (key.isBlank()) { say("❌ আগে Gemini key দাও"); stopAll(true); return }
         run = true
         liveKey = key; livePrefs = p; retryCount = 0; reconnecting = false; reconnectPending = false
-secure restore
+        liveStoryMode = false; liveStoryContinuations = 0
+        sessionHandle = AloSecrets.get(this, "liveSessionHandle").takeIf { it.isNotBlank() }
         thread { connect(key, p) }
     }
 
@@ -3835,10 +3839,10 @@ secure restore
                 val token = update.optString("newHandle", update.optString("new_handle", ""))
                 if (update.optBoolean("resumable", false) && token.isNotBlank()) {
                     sessionHandle = token
-secure save
+                    AloSecrets.put(this, "liveSessionHandle", token)
                 } else if (update.has("resumable")) {
                     sessionHandle = null
-secure clear update
+                    AloSecrets.put(this, "liveSessionHandle", "")
                 }
             }
             if (j.has("goAway")) {
@@ -3850,7 +3854,7 @@ secure clear update
                 val error = j.optJSONObject("error")?.optString("message", "Live API error") ?: "Live API error"
                 if (!sessionHandle.isNullOrBlank()) {
                     sessionHandle = null
-secure clear error
+                    AloSecrets.put(this, "liveSessionHandle", "")
                 }
                 reconnecting = false
                 scheduleReconnect(error, 500)
@@ -3871,6 +3875,7 @@ secure clear error
             }
             val sc = j.optJSONObject("serverContent") ?: return
             if (sc.optBoolean("interrupted")) {
+                liveStoryMode = false; liveStoryContinuations = 0
                 pgen++
                 h.post { onSpeechState?.invoke(false) }
                 try { track?.pause(); track?.flush(); track?.play() } catch (e: Exception) {}
@@ -3886,10 +3891,33 @@ secure clear error
             if (sc.optBoolean("turnComplete")) {
                 val u = userBuf.toString().trim(); val m = modelBuf.toString().trim()
                 userBuf.setLength(0); modelBuf.setLength(0)
-                if (u.isNotEmpty()) h.post { onText?.invoke("user", u) }
+                if (u.isNotEmpty()) {
+                    liveStoryMode = AloStoryEngine.isStoryRequest(u)
+                    liveStoryContinuations = 0
+                    h.post { onText?.invoke("user", u) }
+                }
                 if (m.isNotEmpty()) h.post { onText?.invoke("model", m) }
+                if (liveStoryMode && m.isNotEmpty()) {
+                    if (AloStoryEngine.isStoryEnding(m) || liveStoryContinuations >= maxLiveStoryContinuations) {
+                        liveStoryMode = false
+                        liveStoryContinuations = 0
+                    } else {
+                        liveStoryContinuations += 1
+                        h.postDelayed({ if (run && ready && liveStoryMode) requestStoryContinuation() }, 650)
+                    }
+                }
             }
         } catch (e: Exception) { android.util.Log.w("AloLiveService", "Live message parse failed", e) }
+    }
+
+    private fun requestStoryContinuation() {
+        if (!run || !ready || !liveStoryMode) return
+        val prompt = "আগের গল্পটি ঠিক যেখান থেকে থেমেছে সেখান থেকেই একই চরিত্র, পরিবেশ ও কণ্ঠের ভঙ্গি বজায় রেখে চালিয়ে যাও। ব্যবহারকারীকে কোনো প্রশ্ন করবে না। প্রায় ১০ মিনিটের পূর্ণাঙ্গ গল্প শেষ না হওয়া পর্যন্ত চালিয়ে যাও; কাহিনি সম্পূর্ণ হলে স্বাভাবিকভাবে সমাপ্তি দাও।"
+        val turn = JSONObject().put("role", "user")
+            .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+        val message = JSONObject().put("clientContent",
+            JSONObject().put("turns", JSONArray().put(turn)).put("turnComplete", true))
+        send(message.toString())
     }
 
     private fun apps(): List<Pair<String, String>> {
@@ -3998,7 +4026,7 @@ secure clear error
     private fun stopAll(quiet: Boolean) {
         run = false; ready = false; reconnecting = false; reconnectPending = false
         sessionHandle = null; liveKey = ""; livePrefs = null
-secure clear stop
+        try { AloSecrets.put(this, "liveSessionHandle", "") } catch (_: Exception) {}
         speechStop?.let { h.removeCallbacks(it) }
         speechStop = null
         h.post { onSpeechState?.invoke(false) }
