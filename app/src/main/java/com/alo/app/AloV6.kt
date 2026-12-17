@@ -104,6 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var studioVideoUri: Uri? = null
     private val studioMediaUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
+    private var studioMediaList: TextView? = null
     private var pendingProjectZip: File? = null
     private var pendingProjectApk: File? = null
     private var workStageView: TextView? = null
@@ -995,6 +996,26 @@ $logs
 
 
     /* ---------- creator studio ---------- */
+    private fun studioMediaSummary(): String {
+        if (studioMediaUris.isEmpty()) return "এখনো কোনো ছবি বা ভিডিও নির্বাচন করা হয়নি।"
+        return studioMediaUris.take(30).mapIndexed { index, uri ->
+            val metadata = try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val nameIndex = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = c.getColumnIndex(OpenableColumns.SIZE)
+                        val name = if (nameIndex >= 0) c.getString(nameIndex) ?: "Media ${index + 1}" else "Media ${index + 1}"
+                        val size = if (sizeIndex >= 0 && !c.isNull(sizeIndex)) c.getLong(sizeIndex) else -1L
+                        name to size
+                    } else "Media ${index + 1}" to -1L
+                } ?: ("Media ${index + 1}" to -1L)
+            } catch (_: Exception) { "Media ${index + 1}" to -1L }
+            val mime = try { contentResolver.getType(uri) ?: "unknown" } catch (_: Exception) { "unknown" }
+            val sizeText = if (metadata.second >= 0L) " • " + if (metadata.second >= 1024L * 1024L) "%.1f MB".format(java.util.Locale.US, metadata.second / 1048576.0) else "${metadata.second} B" else ""
+            "${index + 1}. ${metadata.first} ($mime)$sizeText"
+        }.joinToString("\\n")
+    }
+
     private fun studioView(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(12)) }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1067,7 +1088,8 @@ $logs
             try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 730) }
             catch (e: Exception) { toast("ভিডিও বাছাই করা যাচ্ছে না") }
         }, lp(4))
-        val mediaList = tv("এখনো কোনো ছবি বা ভিডিও নির্বাচন করা হয়নি।", 11f, MUT)
+        val mediaList = tv(studioMediaSummary(), 11f, MUT)
+        studioMediaList = mediaList
         root.addView(tv("🖼️ Gallery থেকে একাধিক ছবি ও ভিডিও", 15f, TX, true), lp(12))
         root.addView(btn("＋ ছবি / ভিডিও একসঙ্গে নির্বাচন করো", CARD) {
             try {
@@ -1082,6 +1104,12 @@ $logs
             } catch (e: Exception) { toast("Gallery picker খোলা যায়নি: " + (e.message ?: "").take(100)) }
         }, lp(4))
         root.addView(mediaList, lp(4))
+        root.addView(btn("🧹 নির্বাচিত মিডিয়া মুছে ফেলো", CARD) {
+            studioMediaUris.clear()
+            p.edit().remove("studio_media_uris").apply()
+            mediaList.text = studioMediaSummary()
+            status.text = "নির্বাচিত মিডিয়া তালিকা পরিষ্কার করা হয়েছে।"
+        }, lp(4))
         root.addView(btn("✨ নির্বাচিত মিডিয়ার Video Storyboard তৈরি করো") {
             if (studioMediaUris.isEmpty()) { toast("আগে Gallery থেকে ছবি বা ভিডিও নির্বাচন করো"); return@btn }
             val details = studioMediaUris.take(30).mapIndexed { index, uri ->
@@ -2132,8 +2160,9 @@ $details
                     }
                 }
                 p.edit().putStringSet("studio_media_uris", studioMediaUris.map { it.toString() }.toSet()).apply()
+                studioMediaList?.text = studioMediaSummary()
                 studioStatus?.text = if (studioMediaUris.isNotEmpty())
-                    "✅ ${studioMediaUris.size}টি ছবি/ভিডিও নির্বাচন করা হয়েছে। Storyboard তৈরি করতে পারো।"
+                    "✅ ${studioMediaUris.size}টি ছবি/ভিডিও নির্বাচন করা হয়েছে। নাম, ধরন ও ফাইলের আকার দেখা যাচ্ছে। Storyboard তৈরি করতে পারো।"
                 else "কোনো মিডিয়া নির্বাচন করা হয়নি।"
             }
             731 -> if (resultCode == Activity.RESULT_OK && data?.data != null) shareVideoToYouTube(data.data!!)
