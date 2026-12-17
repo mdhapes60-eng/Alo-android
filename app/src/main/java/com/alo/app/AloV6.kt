@@ -1013,7 +1013,7 @@ $logs
             val mime = try { contentResolver.getType(uri) ?: "unknown" } catch (_: Exception) { "unknown" }
             val sizeText = if (metadata.second >= 0L) " • " + if (metadata.second >= 1024L * 1024L) "%.1f MB".format(java.util.Locale.US, metadata.second / 1048576.0) else "${metadata.second} B" else ""
             "${index + 1}. ${metadata.first} ($mime)$sizeText"
-        }.joinToString("\\n")
+        }.joinToString("\n")
     }
 
     private fun studioView(): View {
