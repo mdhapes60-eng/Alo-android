@@ -14,27 +14,7 @@ class AloUniversalAgent(context: Context) {
 
     data class IntentRoute(val domain: String, val needsConfirmation: Boolean, val stages: List<String>)
 
-    fun route(request: String): IntentRoute {
-        val q = request.lowercase()
-        val domain = when {
-            listOf("ভিডিও এডিট", "video edit", "trim", "render", "রেন্ডার", "ভিডিও কাট", "clip", "reels", "shorts").any { q.contains(it) } -> "video"
-            listOf("creator studio", "স্টুডিও", "ক্যাপশন", "thumbnail", "থাম্বনেইল", "content plan", "কনটেন্ট").any { q.contains(it) } -> "creator"
-            listOf("গেম", "game", "3d", "2d", "open world", "মাল্টিপ্লেয়ার", "multiplayer").any { q.contains(it) } -> "deferred_game"
-            listOf("কল", "call", "sms", "মেসেজ পাঠ", "whatsapp", "হোয়াটসঅ্যাপ").any { q.contains(it) } -> "communication"
-            listOf("ফোন", "খুলে দাও", "open app", "স্ক্রিন", "click", "টাইপ", "scroll", "tap", "অ্যাপ চালু").any { q.contains(it) } -> "device"
-            listOf("রিমাইন্ডার", "অ্যালার্ম", "alarm", "routine", "মনে করিয়ে").any { q.contains(it) } -> "routine"
-            listOf("apk", "অ্যাপ", "android app", "website", "ওয়েবসাইট", "কোড", "code", "github").any { q.contains(it) } -> "software"
-            listOf("গবেষণা", "research", "ডকুমেন্ট", "document", "লিখে দাও", "design", "ডিজাইন").any { q.contains(it) } -> "knowledge"
-            else -> "general"
-        }
-        val sensitive = domain == "communication" || listOf("publish", "পাবলিশ", "পাঠাও", "send", "মুছ", "delete", "কিনে", "purchase").any { q.contains(it) }
-        return IntentRoute(domain, sensitive, when (domain) {
-            "video" -> listOf("ভিডিও নির্বাচন", "Trim সময় নির্ধারণ", "Media3 Render", "MP4 Export যাচাই")
-            "creator" -> listOf("Creator Studio খোলা", "কনটেন্ট প্রস্তুতি", "Export/Share", "ব্যবহারকারীর নিশ্চিতকরণ")
-            "software" -> listOf("চাহিদা ও আর্কিটেকচার", "প্রজেক্ট ফাইল ও UI", "মূল ফিচার", "বিল্ড", "পরীক্ষা ও সংশোধন", "রিলিজ প্রস্তুতি")
-            else -> listOf("অনুরোধ বোঝা", "অনুমতি ও টুল যাচাই", "কাজ সম্পাদন", "ফলাফল যাচাই")
-        })
-    }
+    fun route(request: String): IntentRoute = classify(request)
 
     fun startGameProject(title: String, brief: String): JSONObject {
         val project = JSONObject()
@@ -75,6 +55,28 @@ class AloUniversalAgent(context: Context) {
     }
 
     companion object {
+        fun classify(request: String): IntentRoute {
+            val q = request.lowercase()
+            val domain = when {
+                listOf("ভিডিও এডিট", "video edit", "trim", "render", "রেন্ডার", "ভিডিও কাট", "clip", "reels", "shorts").any { q.contains(it) } -> "video"
+                listOf("creator studio", "স্টুডিও", "ক্যাপশন", "thumbnail", "থাম্বনেইল", "content plan", "কনটেন্ট").any { q.contains(it) } -> "creator"
+                listOf("গেম", "game", "3d", "2d", "open world", "মাল্টিপ্লেয়ার", "multiplayer").any { q.contains(it) } -> "deferred_game"
+                listOf("কল", "call", "sms", "মেসেজ পাঠ", "whatsapp", "হোয়াটসঅ্যাপ").any { q.contains(it) } -> "communication"
+                listOf("ফোন", "খুলে দাও", "open app", "স্ক্রিন", "click", "টাইপ", "scroll", "tap", "অ্যাপ চালু").any { q.contains(it) } -> "device"
+                listOf("রিমাইন্ডার", "অ্যালার্ম", "alarm", "routine", "মনে করিয়ে").any { q.contains(it) } -> "routine"
+                listOf("apk", "অ্যাপ", "android app", "website", "ওয়েবসাইট", "কোড", "code", "github").any { q.contains(it) } -> "software"
+                listOf("গবেষণা", "research", "ডকুমেন্ট", "document", "লিখে দাও", "design", "ডিজাইন").any { q.contains(it) } -> "knowledge"
+                else -> "general"
+            }
+            val sensitive = domain == "communication" || listOf("publish", "পাবলিশ", "পাঠাও", "send", "মুছ", "delete", "কিনে", "purchase").any { q.contains(it) }
+            return IntentRoute(domain, sensitive, when (domain) {
+                "video" -> listOf("ভিডিও নির্বাচন", "Trim সময় নির্ধারণ", "Media3 Render", "MP4 Export যাচাই")
+                "creator" -> listOf("Creator Studio খোলা", "কনটেন্ট প্রস্তুতি", "Export/Share", "ব্যবহারকারীর নিশ্চিতকরণ")
+                "software" -> listOf("চাহিদা ও আর্কিটেকচার", "প্রজেক্ট ফাইল ও UI", "মূল ফিচার", "বিল্ড", "পরীক্ষা ও সংশোধন", "রিলিজ প্রস্তুতি")
+                else -> listOf("অনুরোধ বোঝা", "অনুমতি ও টুল যাচাই", "কাজ সম্পাদন", "ফলাফল যাচাই")
+            })
+        }
+
         val GAME_STAGES = listOf(
             "গেমের ধারণা, মূল লুপ ও সীমা নির্ধারণ",
             "Android ডিভাইস অনুযায়ী ইঞ্জিন, গ্রাফিক্স ও পারফরম্যান্স প্রোফাইল নির্বাচন",
