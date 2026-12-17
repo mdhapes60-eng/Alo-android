@@ -888,7 +888,7 @@ $logs
             addView(tv("🧠 স্মৃতি", 16f, TX, true))
             addView(tv("আলো তোমার ${memList().size}টি কথা মনে রেখেছে। চ্যাটে বলো, \"মনে রাখো আমার প্রিয় রং নীল\"।", 13f, MUT))
         }
-        return page(hello, sub, avatar, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, গেম ও সোশ্যাল পোস্ট", CARD) { show("studio") },
+        return page(hello, sub, avatar, talk, btn("🛠️ আলো Creator Studio — অ্যাপ, ওয়েবসাইট, ভিডিও ও সোশ্যাল পোস্ট", CARD) { show("studio") },
             btn("🤖 ALO V7 — AI Agent Control Center", CARD) { show("v7") }, tv("দ্রুত কাজ", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(qaRow) }, tv("আলোর মুড", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(moodRow) }, mem)
@@ -1134,9 +1134,9 @@ $logs
         header.addView(tv("🛠️ আলো Creator Studio", 22f, TX, true), LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(btn("←", CARD) { show("home") })
         root.addView(header, lp(4))
-        root.addView(tv("অ্যাপ • ওয়েবসাইট • গেম • ভিডিও পোস্ট", 12f, MUT), lp(2))
+        root.addView(tv("অ্যাপ • ওয়েবসাইট • ভিডিও এডিট • সোশ্যাল পোস্ট", 12f, MUT), lp(2))
         val mode = Spinner(this)
-        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "Game প্রজেক্ট", "Social Media Caption")
+        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "Social Media Caption")
         mode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
         root.addView(tv("কী তৈরি করতে চাও?", 14f, TX, true), lp(12))
         root.addView(mode, lp(2))
@@ -1158,8 +1158,8 @@ $logs
             val idea = prompt.text.toString().trim()
             if (idea.isBlank()) { toast("আগে তোমার আইডিয়া লিখো"); return@btn }
             val selected = modes[mode.selectedItemPosition]
-            if (mode.selectedItemPosition in 0..2) {
-                val kind = when (mode.selectedItemPosition) { 0 -> "android"; 1 -> "website"; else -> "game" }
+            if (mode.selectedItemPosition in 0..1) {
+                val kind = if (mode.selectedItemPosition == 0) "android" else "website"
                 status.text = "⏳ $selected-এর প্রকৃত source file তৈরি হচ্ছে…"
                 generate.isEnabled = false
                 executeProjectRequest(idea, kind)
