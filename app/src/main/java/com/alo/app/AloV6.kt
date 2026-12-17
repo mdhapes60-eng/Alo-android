@@ -56,6 +56,11 @@ import android.media.ImageReader
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import androidx.media3.common.MediaItem
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -105,6 +110,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val studioMediaUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
     private var studioMediaList: TextView? = null
+    private var activeVideoTransformer: Transformer? = null
+    private var pendingVideoRenderUri: Uri? = null
+    private var pendingVideoTrimStartMs = 0L
+    private var pendingVideoTrimEndMs = 0L
+    private var activeVideoRenderFile: File? = null
     private var pendingProjectZip: File? = null
     private var pendingProjectApk: File? = null
     private var workStageView: TextView? = null
@@ -995,6 +1005,108 @@ $logs
     }
 
 
+    private fun showVideoTrimDialog(uri: Uri) {
+        val startInput = EditText(this).apply {
+            hint = "শুরু (সেকেন্ড), যেমন 0"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("0")
+        }
+        val endInput = EditText(this).apply {
+            hint = "শেষ (সেকেন্ড), যেমন 30"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("30")
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(tv("শুরু হওয়ার সময় (সেকেন্ড)", 12f, MUT))
+            addView(startInput, lp(4))
+            addView(tv("শেষ হওয়ার সময় (সেকেন্ড)", 12f, MUT))
+            addView(endInput, lp(4))
+            addView(tv("এই ধাপে নির্বাচিত অংশ MP4 হিসেবে Render হবে।", 11f, MUT))
+        }
+        AlertDialog.Builder(this).setTitle("✂️ Video Trim")
+            .setView(panel)
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("পরের ধাপ", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val start = startInput.text.toString().toLongOrNull()
+                        val end = endInput.text.toString().toLongOrNull()
+                        if (start == null || end == null || start < 0L || end <= start) {
+                            toast("সময় ঠিকভাবে দাও—শেষের সময় শুরুর চেয়ে বেশি হতে হবে")
+                            return@setOnClickListener
+                        }
+                        pendingVideoTrimStartMs = start * 1000L
+                        pendingVideoTrimEndMs = end * 1000L
+                        pendingVideoRenderUri = uri
+                        val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "video/mp4"
+                            putExtra(Intent.EXTRA_TITLE, "ALO-Edited-" + System.currentTimeMillis() + ".mp4")
+                        }
+                        try {
+                            startActivityForResult(save, 733)
+                            dialog.dismiss()
+                        } catch (e: Exception) {
+                            toast("ভিডিও সেভ করার জায়গা খোলা যায়নি: " + (e.message ?: "").take(100))
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun renderTrimmedVideo(source: Uri, destination: Uri) {
+        val output = File(cacheDir, "alo-render-" + System.currentTimeMillis() + ".mp4")
+        activeVideoRenderFile = output
+        val item = MediaItem.Builder().setUri(source)
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(pendingVideoTrimStartMs)
+                .setEndPositionMs(pendingVideoTrimEndMs)
+                .build())
+            .build()
+        val listener = object : Transformer.Listener {
+            override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                activeVideoTransformer = null
+                thread(name = "alo-video-save") {
+                    try {
+                        contentResolver.openOutputStream(destination, "w")?.use { sink ->
+                            output.inputStream().use { input -> input.copyTo(sink) }
+                        } ?: throw IllegalStateException("নির্বাচিত ফাইলে লেখা যাচ্ছে না")
+                        output.delete()
+                        ui.post {
+                            studioStatus?.text = "✅ ভিডিও Render ও Export সফল হয়েছে। MP4 ফাইলটি নির্বাচিত জায়গায় সেভ হয়েছে।"
+                            toast("ALO Edited MP4 সেভ হয়েছে")
+                        }
+                    } catch (e: Exception) {
+                        ui.post { studioStatus?.text = "Render হয়েছে, কিন্তু ফাইলে সেভ করা যায়নি: " + (e.message ?: "ত্রুটি").take(180) }
+                    }
+                }
+            }
+            override fun onError(
+                composition: androidx.media3.transformer.Composition,
+                exportResult: ExportResult,
+                exportException: ExportException
+            ) {
+                activeVideoTransformer = null
+                output.delete()
+                ui.post { studioStatus?.text = "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220) }
+            }
+        }
+        try {
+            val transformer = Transformer.Builder(this).addListener(listener).build()
+            activeVideoTransformer = transformer
+            studioStatus?.text = "⏳ Media3 দিয়ে ভিডিও Trim ও MP4 Render চলছে… অ্যাপ খোলা রাখো।"
+            transformer.start(EditedMediaItem.Builder(item).build(), output.absolutePath)
+        } catch (e: Exception) {
+            activeVideoTransformer = null
+            output.delete()
+            studioStatus?.text = "ভিডিও Render শুরু করা যায়নি: " + (e.message ?: "ত্রুটি").take(180)
+        }
+    }
+
     /* ---------- creator studio ---------- */
     private fun studioMediaSummary(): String {
         if (studioMediaUris.isEmpty()) return "এখনো কোনো ছবি বা ভিডিও নির্বাচন করা হয়নি।"
@@ -1085,8 +1197,26 @@ $logs
         platform.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("Facebook", "TikTok", "YouTube"))
         root.addView(platform, lp(4))
         root.addView(btn("🎞️ ফোন থেকে ভিডিও নির্বাচন করো", CARD) {
-            try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 730) }
+            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 730) }
             catch (e: Exception) { toast("ভিডিও বাছাই করা যাচ্ছে না") }
+        }, lp(4))
+        root.addView(btn("✂️ ভিডিও Trim করে MP4 Render / Export", 0xFF256D50.toInt()) {
+            val uri = studioVideoUri
+            if (uri == null) {
+                toast("আগে ভিডিও নির্বাচন করো")
+                try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 730) }
+                catch (e: Exception) { toast("ভিডিও পিকার খোলা যায়নি") }
+            } else showVideoTrimDialog(uri)
+        }, lp(4))
+        root.addView(btn("⏹️ চলমান Video Render বাতিল", CARD) {
+            try {
+                activeVideoTransformer?.cancel()
+                activeVideoTransformer = null
+                activeVideoRenderFile?.delete()
+                status.text = "ভিডিও Render বাতিল করা হয়েছে।"
+            } catch (_: Exception) { status.text = "Render বাতিল করা যায়নি।" }
         }, lp(4))
         val mediaList = tv(studioMediaSummary(), 11f, MUT)
         studioMediaList = mediaList
@@ -2141,8 +2271,15 @@ $details
             77 -> if (resultCode == RESULT_OK && data != null) {
                 startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
             }
+            733 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                val source = pendingVideoRenderUri
+                val destination = data.data!!
+                if (source != null) renderTrimmedVideo(source, destination)
+                else studioStatus?.text = "ভিডিওর URI পাওয়া যায়নি।"
+            }
             730 -> if (resultCode == Activity.RESULT_OK) {
                 studioVideoUri = data?.data
+                try { if (studioVideoUri != null) contentResolver.takePersistableUriPermission(studioVideoUri!!, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
                 studioStatus?.text = if (studioVideoUri != null)
                     "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
                 else "ভিডিও নির্বাচন বাতিল হয়েছে।"
