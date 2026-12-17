@@ -2968,30 +2968,49 @@ $details
         if (clean.isBlank()) return
         val gk = AloSecrets.get(this, "key")
         if (gk.isBlank() || p.getBoolean("sysvoice", false)) { speakSys(clean); return }
+
+        // Slightly longer chunks reduce API round-trips. A producer synthesizes
+        // upcoming audio while the player speaks the current chunk.
         val parts = segments.flatMap { segment ->
-            AloStoryEngine.chunks(segment.text).map { chunk -> chunk to AloStoryEngine.deliveryFor(segment.marker) }
+            AloStoryEngine.chunks(segment.text, 850).map { chunk -> chunk to AloStoryEngine.deliveryFor(segment.marker) }
         }
         if (parts.isEmpty()) return
         setAvatarTalking(true)
         val generation = ++gen
-        thread {
-            val remaining = StringBuilder()
-            parts.forEach { remaining.append(it.first).append(" ") }
-            var failed = false
-            for ((chunk, delivery) in parts) {
+        val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray?>>(2)
+
+        thread(name = "alo-story-tts-producer") {
+            for ((index, part) in parts.withIndex()) {
                 if (generation != gen) return@thread
-                val pcm = try { synth(chunk, gk, delivery) } catch (e: Exception) {
+                val pcm = try { synth(part.first, gk, part.second) } catch (e: Exception) {
                     p.edit().remove("ttsModel").apply()
                     null
                 }
+                if (pcm == null) {
+                    while (generation == gen && !audioQueue.offer(index to null, 250, TimeUnit.MILLISECONDS)) { }
+                    return@thread
+                }
+                while (generation == gen && !audioQueue.offer(index to pcm, 250, TimeUnit.MILLISECONDS)) { }
+            }
+            while (generation == gen && !audioQueue.offer(-1 to ByteArray(0), 250, TimeUnit.MILLISECONDS)) { }
+        }
+
+        thread(name = "alo-story-audio-player") {
+            var completedParts = 0
+            var failed = false
+            while (generation == gen) {
+                val item = audioQueue.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                if (item.first < 0) break
+                val pcm = item.second
                 if (pcm == null) { failed = true; break }
                 play(pcm, generation)
-                val remove = minOf(remaining.length, chunk.length + 1)
-                remaining.delete(0, remove)
+                completedParts = item.first + 1
             }
             if (generation == gen) ui.post {
-                if (failed && remaining.isNotBlank()) speakSys(remaining.toString())
-                else {
+                if (failed) {
+                    val remaining = parts.drop(completedParts).joinToString(" ") { it.first }
+                    if (remaining.isNotBlank()) speakSys(remaining) else setAvatarTalking(false)
+                } else {
                     setAvatarTalking(false)
                     if (live && !busy) listen()
                 }
