@@ -64,6 +64,7 @@ class AloBuildArtifactSelectorTest {
 class AloActionSafetyTest {
     @Test fun catchesSensitiveLabelsAndNearbyConfirmationContext() {
         assertTrue(AloActionSafety.requiresConfirmation("Send"))
+        assertTrue(AloActionSafety.requiresConfirmation("Publish"))
         assertTrue(AloActionSafety.requiresConfirmation("OK", "Are you sure you want to delete these photos?"))
         assertTrue(AloActionSafety.requiresConfirmation("ঠিক আছে", "সব ফাইল মুছে ফেলতে চান?"))
     }
