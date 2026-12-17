@@ -61,6 +61,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -1153,20 +1154,6 @@ $logs
                     studioStatus?.text = "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220)
                 }
             }
-            override fun onProgress(
-                composition: androidx.media3.transformer.Composition,
-                progressHolder: androidx.media3.transformer.ProgressHolder
-            ) {
-                val progress = progressHolder.progress.coerceIn(0, 100)
-                ui.post {
-                    studioRenderProgress?.apply {
-                        visibility = View.VISIBLE
-                        isIndeterminate = progress <= 0
-                        this.progress = progress
-                    }
-                    studioStatus?.text = if (progress > 0) "⏳ ভিডিও Render হচ্ছে… $progress%" else "⏳ ভিডিও Render হচ্ছে…"
-                }
-            }
         }
         try {
             val transformer = Transformer.Builder(this).addListener(listener).build()
@@ -1174,6 +1161,26 @@ $logs
             studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = true; progress = 0 }
             studioStatus?.text = "⏳ Media3 দিয়ে ভিডিও Trim ও MP4 Render চলছে…"
             transformer.start(EditedMediaItem.Builder(item).build(), output.absolutePath)
+            val progressHolder = ProgressHolder()
+            val progressPoll = object : Runnable {
+                override fun run() {
+                    if (activeVideoTransformer !== transformer) return
+                    val state = transformer.getProgress(progressHolder)
+                    if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        val progress = progressHolder.progress.coerceIn(0, 100)
+                        studioRenderProgress?.apply {
+                            visibility = View.VISIBLE
+                            isIndeterminate = false
+                            this.progress = progress
+                        }
+                        studioStatus?.text = "⏳ ভিডিও Render হচ্ছে… $progress%"
+                    }
+                    if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+                        ui.postDelayed(this, 500L)
+                    }
+                }
+            }
+            ui.postDelayed(progressPoll, 500L)
         } catch (e: Exception) {
             activeVideoTransformer = null
             output.delete()
