@@ -116,6 +116,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingVoiceVideoTrim = false
     private val studioMediaUris = mutableListOf<Uri>()
     private val studioTimelineUris = mutableListOf<Uri>()
+    private val studioTimelineTrims = mutableMapOf<String, Pair<Long, Long>>()
     private var studioStatus: TextView? = null
     private var studioRenderProgress: ProgressBar? = null
     private var studioMediaList: TextView? = null
@@ -156,9 +157,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
-        p.getStringSet("studio_timeline_uris", emptySet())?.forEach { raw ->
-            try { val uri = Uri.parse(raw); contentResolver.openAssetFileDescriptor(uri, "r")?.close(); studioTimelineUris.add(uri) } catch (_: Exception) { }
-        }
+        try {
+            val savedTimeline = JSONArray(p.getString("studio_timeline_order", "[]") ?: "[]")
+            for (i in 0 until savedTimeline.length()) {
+                val raw = savedTimeline.optString(i)
+                try { val uri = Uri.parse(raw); contentResolver.openAssetFileDescriptor(uri, "r")?.close(); studioTimelineUris.add(uri) } catch (_: Exception) { }
+            }
+            val savedTrims = JSONObject(p.getString("studio_timeline_trims", "{}") ?: "{}")
+            savedTrims.keys().forEach { key ->
+                val value = savedTrims.optJSONArray(key)
+                if (value != null && value.length() >= 2) studioTimelineTrims[key] = value.optLong(0) to value.optLong(1)
+            }
+        } catch (_: Exception) { }
         p.getStringSet("studio_media_uris", emptySet())?.forEach { raw ->
             try {
                 val uri = Uri.parse(raw)
@@ -1124,9 +1134,11 @@ $logs
             }
     }
 
-    private fun timelineSummary(): String =
-        if (studioTimelineUris.isEmpty()) "এখনো Timeline-এ ভিডিও ক্লিপ যোগ করা হয়নি।"
-        else "Timeline: ${studioTimelineUris.size}/20টি ভিডিও ক্লিপ • ক্রমানুসারে MP4 Export"
+    private fun timelineSummary(): String {
+        if (studioTimelineUris.isEmpty()) return "এখনো Timeline-এ ভিডিও ক্লিপ যোগ করা হয়নি।"
+        val trimmed = studioTimelineUris.count { studioTimelineTrims.containsKey(it.toString()) }
+        return "Timeline: ${studioTimelineUris.size}/20টি ক্লিপ • ${trimmed}টি trimmed • ক্রম ও Trim অনুসারে MP4 Export"
+    }
 
     private fun showTimelineManager(label: TextView) {
         if (studioTimelineUris.isEmpty()) { toast("আগে ভিডিও ক্লিপ যোগ করো"); return }
@@ -1140,18 +1152,63 @@ $logs
         }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Timeline ক্লিপ নির্বাচন করো")
             .setItems(names) { _, index ->
-                val actions = arrayOf("⬆️ এক ধাপ আগে", "⬇️ এক ধাপ পরে", "🗑️ Timeline থেকে বাদ")
+                val actions = arrayOf("✂️ এই ক্লিপ Trim করো", "⬆️ এক ধাপ আগে", "⬇️ এক ধাপ পরে", "🗑️ Timeline থেকে বাদ")
                 AlertDialog.Builder(this).setTitle(names[index]).setItems(actions) { _, action ->
                     when (action) {
-                        0 -> if (index > 0) java.util.Collections.swap(studioTimelineUris, index, index - 1)
-                        1 -> if (index < studioTimelineUris.lastIndex) java.util.Collections.swap(studioTimelineUris, index, index + 1)
-                        2 -> studioTimelineUris.removeAt(index)
+                        0 -> { showTimelineClipTrim(index, label); return@setItems }
+                        1 -> if (index > 0) java.util.Collections.swap(studioTimelineUris, index, index - 1)
+                        2 -> if (index < studioTimelineUris.lastIndex) java.util.Collections.swap(studioTimelineUris, index, index + 1)
+                        3 -> { studioTimelineTrims.remove(studioTimelineUris[index].toString()); studioTimelineUris.removeAt(index) }
                     }
-                    p.edit().putStringSet("studio_timeline_uris", studioTimelineUris.map { it.toString() }.toSet()).apply()
+                    persistTimeline()
                     label.text = timelineSummary()
                     if (studioTimelineUris.isNotEmpty()) showTimelineManager(label)
                 }.show()
             }.setNegativeButton("বন্ধ", null).show()
+    }
+
+    private fun persistTimeline() {
+        val order = JSONArray()
+        studioTimelineUris.forEach { order.put(it.toString()) }
+        val trims = JSONObject()
+        studioTimelineTrims.forEach { (uri, range) -> trims.put(uri, JSONArray().put(range.first).put(range.second)) }
+        p.edit().putString("studio_timeline_order", order.toString())
+            .putString("studio_timeline_trims", trims.toString())
+            .remove("studio_timeline_uris").apply()
+    }
+
+    private fun showTimelineClipTrim(index: Int, label: TextView) {
+        if (index !in studioTimelineUris.indices) return
+        val uri = studioTimelineUris[index]
+        val duration = try {
+            val retriever = MediaMetadataRetriever()
+            try { retriever.setDataSource(this, uri); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L }
+            finally { retriever.release() }
+        } catch (_: Exception) { 0L }
+        if (duration <= 0L) { toast("এই ক্লিপের duration পড়া যায়নি; trim করা গেল না"); return }
+        val previous = studioTimelineTrims[uri.toString()]
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val startInput = EditText(this).apply { hint = "শুরুর সময় (সেকেন্ড)"; setText(((previous?.first ?: 0L) / 1000.0).toString()); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val endInput = EditText(this).apply { hint = "শেষের সময় (সেকেন্ড)"; setText(((previous?.second ?: duration) / 1000.0).toString()); inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        panel.addView(tv("ভিডিও দৈর্ঘ্য: ${"%.2f".format(duration / 1000.0)} সেকেন্ড", 12f, MUT))
+        panel.addView(tv("শুরু", 12f, TX)); panel.addView(startInput)
+        panel.addView(tv("শেষ", 12f, TX)); panel.addView(endInput)
+        AlertDialog.Builder(this).setTitle("Timeline Clip Trim").setView(panel)
+            .setNegativeButton("বাতিল", null).setNeutralButton("Trim Reset", null)
+            .setPositiveButton("Trim সংরক্ষণ") { _, _ ->
+                val start = startInput.text.toString().toDoubleOrNull()
+                val end = endInput.text.toString().toDoubleOrNull()
+                if (start == null || end == null || start < 0 || end <= start || end * 1000 > duration + 50) {
+                    toast("সময় ভুল। ০ থেকে ${"%.2f".format(duration / 1000.0)} সেকেন্ডের মধ্যে দাও")
+                } else {
+                    studioTimelineTrims[uri.toString()] = (start * 1000).toLong() to (end * 1000).toLong()
+                    persistTimeline(); label.text = timelineSummary(); toast("Clip trim সংরক্ষণ হয়েছে")
+                }
+            }.show().also { dialog ->
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                    studioTimelineTrims.remove(uri.toString()); persistTimeline(); label.text = timelineSummary(); dialog.dismiss()
+                }
+            }
     }
 
     @OptIn(UnstableApi::class)
@@ -1163,7 +1220,16 @@ $logs
         videoExportCancelled.set(false)
         val output = File(cacheDir, "alo-montage-" + System.currentTimeMillis() + ".mp4")
         activeVideoRenderFile = output
-        val edited = clips.map { uri -> EditedMediaItem.Builder(MediaItem.fromUri(uri)).build() }
+        val edited = clips.map { uri ->
+            val trim = studioTimelineTrims[uri.toString()]
+            val source = if (trim != null && trim.second > trim.first) {
+                MediaItem.Builder().setUri(uri).setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(trim.first).setEndPositionMs(trim.second).build()
+                ).build()
+            } else MediaItem.fromUri(uri)
+            EditedMediaItem.Builder(source).build()
+        }
         val sequence = EditedMediaItemSequence(edited)
         val composition = Composition.Builder(sequence).build()
         val listener = object : Transformer.Listener {
@@ -2612,8 +2678,8 @@ $details
                         studioTimelineUris.add(uri)
                     }
                 }
-                p.edit().putStringSet("studio_timeline_uris", studioTimelineUris.map { it.toString() }.toSet()).apply()
-                studioStatus?.text = "Timeline-এ ${studioTimelineUris.size}টি ক্লিপ রাখা হয়েছে। ক্রম সাজিয়ে Montage Export করতে পারো।"
+                persistTimeline()
+                studioStatus?.text = "Timeline-এ ${studioTimelineUris.size}টি ক্লিপ রাখা হয়েছে। ক্রম সাজিয়ে ও trim করে Montage Export করতে পারো."
                 if (currentScreen == "studio") studioMediaList?.text = studioMediaSummary()
             }
             746 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
