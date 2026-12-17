@@ -9,4 +9,13 @@ object AloActionSafety {
 
     fun requiresConfirmation(actionLabel: String, surroundingText: String = ""): Boolean =
         risky.containsMatchIn(actionLabel) || risky.containsMatchIn(surroundingText)
+
+    /** Text entry is allowed only in visible, editable, non-password fields. */
+    fun canTypeInto(isEditable: Boolean, isPassword: Boolean, isVisible: Boolean): Boolean =
+        isEditable && !isPassword && isVisible
+
+    fun isSensitiveInputLabel(label: String): Boolean = Regex(
+        "password|passcode|one.?time.?password|otp|verification code|security code|pin code|cvv|cvc|পাসওয়ার্ড|পাসওয়ার্ড|ওটিপি|যাচাইকরণ কোড|পিন কোড",
+        RegexOption.IGNORE_CASE
+    ).containsMatchIn(label)
 }
