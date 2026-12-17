@@ -3723,7 +3723,7 @@ class LiveService : Service() {
         if (key.isBlank()) { say("❌ আগে Gemini key দাও"); stopAll(true); return }
         run = true
         liveKey = key; livePrefs = p; retryCount = 0; reconnecting = false; reconnectPending = false
-        sessionHandle = p.getString("liveSessionHandle", null)
+secure restore
         thread { connect(key, p) }
     }
 
@@ -3835,10 +3835,10 @@ class LiveService : Service() {
                 val token = update.optString("newHandle", update.optString("new_handle", ""))
                 if (update.optBoolean("resumable", false) && token.isNotBlank()) {
                     sessionHandle = token
-                    p.edit().putString("liveSessionHandle", token).apply()
+secure save
                 } else if (update.has("resumable")) {
                     sessionHandle = null
-                    p.edit().remove("liveSessionHandle").apply()
+secure clear update
                 }
             }
             if (j.has("goAway")) {
@@ -3850,7 +3850,7 @@ class LiveService : Service() {
                 val error = j.optJSONObject("error")?.optString("message", "Live API error") ?: "Live API error"
                 if (!sessionHandle.isNullOrBlank()) {
                     sessionHandle = null
-                    p.edit().remove("liveSessionHandle").apply()
+secure clear error
                 }
                 reconnecting = false
                 scheduleReconnect(error, 500)
@@ -3998,7 +3998,7 @@ class LiveService : Service() {
     private fun stopAll(quiet: Boolean) {
         run = false; ready = false; reconnecting = false; reconnectPending = false
         sessionHandle = null; liveKey = ""; livePrefs = null
-        try { getSharedPreferences("alo", MODE_PRIVATE).edit().remove("liveSessionHandle").apply() } catch (_: Exception) {}
+secure clear stop
         speechStop?.let { h.removeCallbacks(it) }
         speechStop = null
         h.post { onSpeechState?.invoke(false) }
