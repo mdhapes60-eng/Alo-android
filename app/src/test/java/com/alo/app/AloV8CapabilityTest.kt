@@ -81,6 +81,20 @@ class AloBuildArtifactSelectorTest {
 }
 
 class AloActionSafetyTest {
+    @Test fun allowsTypingOnlyIntoVisibleNonPasswordFields() {
+        assertTrue(AloActionSafety.canTypeInto(true, false, true))
+        assertFalse(AloActionSafety.canTypeInto(true, true, true))
+        assertFalse(AloActionSafety.canTypeInto(true, false, false))
+        assertFalse(AloActionSafety.canTypeInto(false, false, true))
+    }
+
+    @Test fun blocksPasswordAndAuthenticationCodeFields() {
+        assertTrue(AloActionSafety.isSensitiveInputLabel("Password"))
+        assertTrue(AloActionSafety.isSensitiveInputLabel("Enter OTP"))
+        assertTrue(AloActionSafety.isSensitiveInputLabel("পিন কোড"))
+        assertFalse(AloActionSafety.isSensitiveInputLabel("Search apps"))
+    }
+
     @Test fun catchesSensitiveLabelsAndNearbyConfirmationContext() {
         assertTrue(AloActionSafety.requiresConfirmation("Send"))
         assertTrue(AloActionSafety.requiresConfirmation("Publish"))
