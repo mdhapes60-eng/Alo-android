@@ -2578,15 +2578,24 @@ $details
                         }
                         "CALL" -> {
                             val number = num(arg)
-                            if (confirmBlocking("$number নম্বরে কল করব?")) startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
-                            else { agentOn = false; agentSay("কল বাতিল করা হয়েছে।") }
+                            if (confirmBlocking("$number নম্বরে কল করব?")) {
+                                ui.post {
+                                    try { startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))) }
+                                    catch (e: Exception) { agentSay("কল শুরু করা যায়নি: " + (e.message ?: "ত্রুটি").take(100)) }
+                                }
+                                agentOn = false
+                            } else { agentOn = false; agentSay("কল বাতিল করা হয়েছে।") }
                         }
                         "WA" -> {
                             val number = num(arg.substringBefore("::")).filter { it.isDigit() }
                             val message = arg.substringAfter("::", "")
-                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\n$message"))
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=" + Uri.encode(message))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            else { agentOn = false; agentSay("WhatsApp কাজ বাতিল করা হয়েছে।") }
+                            if (confirmBlocking("$number নম্বরে WhatsApp মেসেজের খসড়া খুলব?\n$message")) {
+                                ui.post {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=" + Uri.encode(message))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    catch (e: Exception) { agentSay("WhatsApp খোলা যায়নি: " + (e.message ?: "ত্রুটি").take(100)) }
+                                }
+                                agentOn = false
+                            } else { agentOn = false; agentSay("WhatsApp কাজ বাতিল করা হয়েছে।") }
                         }
                         "FILES" -> ui.post { openV7Files() }
                         "APPS" -> ui.post { showApps() }
