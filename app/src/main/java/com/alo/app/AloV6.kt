@@ -3704,7 +3704,7 @@ class LiveService : Service() {
             "screen" -> if (i != null) startScreen(i.getIntExtra("rc", 0), i.getParcelableExtra<Intent>("data"))
             else -> startLive()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun notif(): Notification {
@@ -3723,8 +3723,7 @@ class LiveService : Service() {
         if (key.isBlank()) { say("❌ আগে Gemini key দাও"); stopAll(true); return }
         run = true
         liveKey = key; livePrefs = p; retryCount = 0; reconnecting = false; reconnectPending = false
-        sessionHandle = null
-        p.edit().remove("liveSessionHandle").apply()
+        sessionHandle = p.getString("liveSessionHandle", null)
         thread { connect(key, p) }
     }
 
@@ -4011,7 +4010,7 @@ class LiveService : Service() {
         try { previousWs?.close(1000, "bye") } catch (e: Exception) {}
         ws = null; previousWs = null
         stopScreen()
-        say("⚪ লাইভ বন্ধ")
+        if (!quiet) say("⚪ লাইভ বন্ধ")
         try { stopForeground(Service.STOP_FOREGROUND_REMOVE) } catch (e: Exception) {}
         stopSelf()
     }

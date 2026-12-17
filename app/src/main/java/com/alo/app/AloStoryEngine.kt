@@ -31,11 +31,11 @@ object AloStoryEngine {
             লক্ষ্য প্রায় ১০ মিনিটের বর্ণনা; যতটা সম্ভব ২০০০–৩০০০ output token ব্যবহার করে পূর্ণাঙ্গ গল্প লিখবে। শুরু, চরিত্র পরিচয়, ধীরে উত্তেজনা বৃদ্ধি, চূড়ান্ত ঘটনা এবং সন্তোষজনক সমাপ্তি থাকবে। সংক্ষিপ্ত সারাংশ নয়।
             কেবল মুখে বলার উপযোগী স্বাভাবিক বাংলা গদ্য লিখবে; Markdown heading, bullet বা ব্যাখ্যা লিখবে না। শেষটা সম্পূর্ণ করবে।
             $style
-            কণ্ঠের marker [[ALO_WHISPER]], [[ALO_DEMON]], [[ALO_NARRATOR]], [[ALO_LAUGH]] উচ্চারণ করবে না; এগুলো ভয়েস ডেলিভারির নির্দেশ।
+            চরিত্র স্বাভাবিকভাবে হাসলে [[ALO_LAUGH]] দিয়ে হাসির অংশ শুরু করবে এবং পরে [[ALO_NARRATOR]] দেবে। কণ্ঠের marker [[ALO_WHISPER]], [[ALO_DEMON]], [[ALO_NARRATOR]], [[ALO_LAUGH]] উচ্চারণ করবে না; এগুলো ভয়েস ডেলিভারির নির্দেশ।
         """.trimIndent()
     }
 
-    fun cleanForDisplay(text: String): String = markerRegex.replace(text, "").trim()
+    fun cleanForDisplay(text: String): String = markerRegex.replace(text, " ").replace(Regex("\\s+"), " ").trim()
 
     fun speechSegments(text: String): List<SpeechSegment> {
         val result = mutableListOf<SpeechSegment>()

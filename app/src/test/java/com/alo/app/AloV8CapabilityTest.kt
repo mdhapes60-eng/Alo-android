@@ -235,7 +235,7 @@ class AloStoryEngineTest {
 
     @Test fun stripsVoiceMarkersAndSplitsSpeechIntoSafeChunks() {
         val raw = "[[ALO_WHISPER]]চুপ! কেউ আসছে।[[ALO_NARRATOR]]দরজা খুলে গেল।"
-        assertEquals("চুপ! কেউ আসছে।দরজা খুলে গেল।", AloStoryEngine.cleanForDisplay(raw))
+        assertEquals("চুপ! কেউ আসছে। দরজা খুলে গেল।", AloStoryEngine.cleanForDisplay(raw))
         val parts = AloStoryEngine.speechSegments(raw)
         assertEquals(2, parts.size)
         assertEquals("WHISPER", parts[0].marker)
