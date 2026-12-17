@@ -1164,7 +1164,7 @@ $logs
         val output = File(cacheDir, "alo-montage-" + System.currentTimeMillis() + ".mp4")
         activeVideoRenderFile = output
         val edited = clips.map { uri -> EditedMediaItem.Builder(MediaItem.fromUri(uri)).build() }
-        val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(edited)
+        val sequence = EditedMediaItemSequence(edited)
         val composition = Composition.Builder(sequence).build()
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
