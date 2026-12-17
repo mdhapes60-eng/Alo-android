@@ -81,3 +81,22 @@ class AloOwnerAccessTest {
         assertFalse(AloCloudAccount.User("uid-3", "someone@example.com", true).isAdmin)
     }
 }
+
+class AloUniversalAgentRoutingTest {
+    @Test fun videoEditingUsesCreatorVideoWorkflow() {
+        val route = AloUniversalAgent.classify("এই ভিডিওটা trim করে render করো")
+        assertEquals("video", route.domain)
+        assertTrue(route.stages.any { it.contains("Media3 Render") })
+    }
+
+    @Test fun phoneCommandsStayOnPermissionGatedDeviceWorkflow() {
+        assertEquals("device", AloUniversalAgent.classify("ফোনে এই অ্যাপটা খুলে দাও").domain)
+        val call = AloUniversalAgent.classify("এই নম্বরে call করো")
+        assertEquals("communication", call.domain)
+        assertTrue(call.needsConfirmation)
+    }
+
+    @Test fun gameScopeIsDeferredForThisUpdate() {
+        assertEquals("deferred_game", AloUniversalAgent.classify("একটা open world game বানাও").domain)
+    }
+}
