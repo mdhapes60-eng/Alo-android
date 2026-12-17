@@ -12,7 +12,7 @@ object AloStoryEngine {
 
     fun instruction(request: String): String {
         val q = request.lowercase()
-        val ghost = listOf("ভূত", "ভৌতিক", "ভয়ংকর", "ভয়ংকর", "হরর", "horror", "ghost").any { q.contains(it) }
+        val ghost = listOf("ভূত", "ভুত", "ভুতের", "ভৌতিক", "ভয়ংকর", "ভয়ংকর", "হরর", "horror", "ghost").any { q.contains(it) }
         val demon = listOf("রাক্ষস", "দানব", "অসুর", "demon", "monster").any { q.contains(it) }
         val style = when {
             ghost -> """
