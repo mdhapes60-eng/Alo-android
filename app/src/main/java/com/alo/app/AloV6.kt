@@ -107,6 +107,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var micBtn: TextView? = null
     private var liveBtn: TextView? = null
     private var studioVideoUri: Uri? = null
+    private var pendingVoiceVideoTrim = false
     private val studioMediaUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
     private var studioMediaList: TextView? = null
@@ -1004,6 +1005,31 @@ $logs
         return page(*views.toTypedArray())
     }
 
+
+    private fun openCreatorVideoFromVoice(request: String) {
+        show("studio")
+        pendingVoiceVideoTrim = true
+        ui.post {
+            studioStatus?.text = "🎬 ভয়েস নির্দেশনা: " + request.take(140) + " — ভিডিও নির্বাচন করলেই Trim ধাপ খুলবে।"
+            val existing = studioVideoUri
+            if (existing != null) {
+                pendingVoiceVideoTrim = false
+                showVideoTrimDialog(existing)
+            } else {
+                try {
+                    startActivityForResult(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*")
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),
+                        730
+                    )
+                } catch (e: Exception) {
+                    pendingVoiceVideoTrim = false
+                    studioStatus?.text = "ভিডিও পিকার খোলা যায়নি: " + (e.message ?: "ত্রুটি").take(120)
+                }
+            }
+        }
+    }
 
     private fun showVideoTrimDialog(uri: Uri) {
         val startInput = EditText(this).apply {
@@ -2283,6 +2309,14 @@ $details
                 studioStatus?.text = if (studioVideoUri != null)
                     "✅ ভিডিও নির্বাচন করা হয়েছে। প্ল্যাটফর্ম বেছে Share করো।"
                 else "ভিডিও নির্বাচন বাতিল হয়েছে।"
+                if (pendingVoiceVideoTrim) {
+                    pendingVoiceVideoTrim = false
+                    val selected = studioVideoUri
+                    if (selected != null) ui.postDelayed({ showVideoTrimDialog(selected) }, 250)
+                }
+            } else if (requestCode == 730) {
+                pendingVoiceVideoTrim = false
+                studioStatus?.text = "ভিডিও নির্বাচন বাতিল হয়েছে।"
             }
             744 -> if (resultCode == Activity.RESULT_OK && data != null) {
                 val picked = mutableListOf<Uri>()
@@ -2876,7 +2910,9 @@ $currentFiles
                         if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") {
                             openWorkStudio(request, "ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
-                        } else if (route.domain == "video" || route.domain == "creator") {
+                        } else if (route.domain == "video") {
+                            openCreatorVideoFromVoice(request)
+                        } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
                         } else if (route.domain == "deferred_game") {
@@ -2891,7 +2927,9 @@ $currentFiles
                         if (route.domain == "device" || route.domain == "communication" || route.domain == "routine") {
                             openWorkStudio(request, "All-Agent ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
-                        } else if (route.domain == "video" || route.domain == "creator") {
+                        } else if (route.domain == "video") {
+                            openCreatorVideoFromVoice(request)
+                        } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
                         } else if (route.domain == "deferred_game") {
