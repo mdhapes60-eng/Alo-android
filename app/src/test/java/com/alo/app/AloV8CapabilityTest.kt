@@ -25,6 +25,22 @@ class AloVideoTrimRangeTest {
     }
 }
 
+class AloVideoExportProgressTest {
+    @Test fun reportsCopyProgressWithinBounds() {
+        assertEquals(0, AloVideoExportProgress.percent(0L, 100L))
+        assertEquals(50, AloVideoExportProgress.percent(50L, 100L))
+        assertEquals(100, AloVideoExportProgress.percent(150L, 100L))
+        assertEquals(0, AloVideoExportProgress.percent(50L, 0L))
+    }
+
+    @Test fun onlyCompleteNonCancelledCopyCanSucceed() {
+        assertTrue(AloVideoExportProgress.isComplete(false, 100L, 100L))
+        assertFalse(AloVideoExportProgress.isComplete(true, 100L, 100L))
+        assertFalse(AloVideoExportProgress.isComplete(false, 99L, 100L))
+        assertFalse(AloVideoExportProgress.isComplete(false, 0L, 0L))
+    }
+}
+
 class AloMoodEngineTest {
     @Test fun resolvesBengaliMoodCommands() {
         assertEquals("রোমান্টিক", AloMoodEngine.resolveCommand("রোমান্টিক মুডে চলে যাও"))

@@ -17,3 +17,15 @@ internal object AloVideoTrimRange {
         return startMs to endMs
     }
 }
+
+
+/** Guards the final MP4 copy so partial files are never reported as successful exports. */
+internal object AloVideoExportProgress {
+    fun percent(bytesCopied: Long, totalBytes: Long): Int {
+        if (totalBytes <= 0L) return 0
+        return ((bytesCopied.coerceIn(0L, totalBytes) * 100L) / totalBytes).toInt()
+    }
+
+    fun isComplete(cancelled: Boolean, bytesCopied: Long, totalBytes: Long): Boolean =
+        !cancelled && totalBytes > 0L && bytesCopied == totalBytes
+}

@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -119,6 +120,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingVideoTrimStartMs = 0L
     private var pendingVideoTrimEndMs = 0L
     private var activeVideoRenderFile: File? = null
+    private var activeVideoSaveDestination: Uri? = null
+    private val videoExportCancelled = AtomicBoolean(false)
     private var pendingProjectZip: File? = null
     private var pendingProjectApk: File? = null
     private var workStageView: TextView? = null
@@ -1114,9 +1117,21 @@ $logs
             }
     }
 
+    private fun deletePartialVideoDocument(uri: Uri?): Boolean {
+        if (uri == null) return true
+        return try { DocumentsContract.deleteDocument(contentResolver, uri) }
+        catch (_: Exception) { false }
+    }
+
     private fun renderTrimmedVideo(source: Uri, destination: Uri) {
+        if (activeVideoTransformer != null || activeVideoSaveDestination != null) {
+            studioStatus?.text = "আগের ভিডিও Export এখনো চলছে। আগে সেটি শেষ বা বাতিল করো।"
+            return
+        }
+        videoExportCancelled.set(false)
         val output = File(cacheDir, "alo-render-" + System.currentTimeMillis() + ".mp4")
         activeVideoRenderFile = output
+        activeVideoSaveDestination = null
         val item = MediaItem.Builder().setUri(source)
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(pendingVideoTrimStartMs)
@@ -1126,19 +1141,81 @@ $logs
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                 activeVideoTransformer = null
-                ui.post { studioRenderProgress?.visibility = View.GONE }
+                if (videoExportCancelled.get()) {
+                    output.delete()
+                    activeVideoRenderFile = null
+                    val removed = deletePartialVideoDocument(destination)
+                    activeVideoSaveDestination = null
+                    ui.post {
+                        studioRenderProgress?.visibility = View.GONE
+                        studioStatus?.text = if (removed) "ভিডিও Export বাতিল হয়েছে।" else "ভিডিও Export বাতিল হয়েছে; নির্বাচিত জায়গায় খালি/অসম্পূর্ণ ফাইল থাকলে সেটি মুছে দাও।"
+                    }
+                    return
+                }
+                activeVideoSaveDestination = destination
+                val totalBytes = output.length()
+                if (!output.exists() || totalBytes <= 0L) {
+                    output.delete()
+                    activeVideoRenderFile = null
+                    activeVideoSaveDestination = null
+                    ui.post {
+                        studioRenderProgress?.visibility = View.GONE
+                        studioStatus?.text = "Render শেষ হয়েছে, কিন্তু MP4 ফাইল খালি বা পাওয়া যায়নি।"
+                    }
+                    return
+                }
+                ui.post {
+                    studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = false; progress = 0 }
+                    studioStatus?.text = "ভিডিও Render হয়েছে। এখন MP4 ফাইল সেভ হচ্ছে… 0%"
+                }
                 thread(name = "alo-video-save") {
+                    var copied = 0L
                     try {
                         contentResolver.openOutputStream(destination, "w")?.use { sink ->
-                            output.inputStream().use { input -> input.copyTo(sink) }
+                            output.inputStream().use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    if (videoExportCancelled.get()) throw InterruptedException("Export cancelled")
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    sink.write(buffer, 0, count)
+                                    copied += count
+                                    val percent = AloVideoExportProgress.percent(copied, totalBytes)
+                                    ui.post {
+                                        if (!videoExportCancelled.get()) {
+                                            studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = false; progress = percent }
+                                            studioStatus?.text = "MP4 ফাইল সেভ হচ্ছে… $percent%"
+                                        }
+                                    }
+                                }
+                                sink.flush()
+                            }
                         } ?: throw IllegalStateException("নির্বাচিত ফাইলে লেখা যাচ্ছে না")
+                        if (!AloVideoExportProgress.isComplete(videoExportCancelled.get(), copied, totalBytes)) {
+                            throw IllegalStateException("MP4 ফাইল সম্পূর্ণ কপি হয়নি")
+                        }
                         output.delete()
+                        activeVideoRenderFile = null
+                        activeVideoSaveDestination = null
                         ui.post {
+                            studioRenderProgress?.visibility = View.GONE
                             studioStatus?.text = "✅ ভিডিও Render ও Export সফল হয়েছে। MP4 ফাইলটি নির্বাচিত জায়গায় সেভ হয়েছে।"
                             toast("ALO Edited MP4 সেভ হয়েছে")
                         }
                     } catch (e: Exception) {
-                        ui.post { studioStatus?.text = "Render হয়েছে, কিন্তু ফাইলে সেভ করা যায়নি: " + (e.message ?: "ত্রুটি").take(180) }
+                        output.delete()
+                        activeVideoRenderFile = null
+                        val cancelled = videoExportCancelled.get()
+                        val removed = if (cancelled || copied > 0L) deletePartialVideoDocument(destination) else true
+                        activeVideoSaveDestination = null
+                        ui.post {
+                            studioRenderProgress?.visibility = View.GONE
+                            studioStatus?.text = when {
+                                cancelled && removed -> "ভিডিও Export বাতিল হয়েছে; অসম্পূর্ণ ফাইল পরিষ্কার করা হয়েছে।"
+                                cancelled -> "ভিডিও Export বাতিল হয়েছে; নির্বাচিত জায়গায় অসম্পূর্ণ ফাইল থাকলে সেটি মুছে দাও।"
+                                else -> "Render হয়েছে, কিন্তু MP4 সম্পূর্ণ সেভ হয়নি: " + (e.message ?: "ত্রুটি").take(160)
+                            }
+                        }
                     }
                 }
             }
@@ -1149,9 +1226,17 @@ $logs
             ) {
                 activeVideoTransformer = null
                 output.delete()
+                activeVideoRenderFile = null
+                val cancelled = videoExportCancelled.get()
+                val removed = if (cancelled) deletePartialVideoDocument(destination) else true
+                activeVideoSaveDestination = null
                 ui.post {
                     studioRenderProgress?.visibility = View.GONE
-                    studioStatus?.text = "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220)
+                    studioStatus?.text = when {
+                        cancelled && removed -> "ভিডিও Render বাতিল করা হয়েছে।"
+                        cancelled -> "ভিডিও Render বাতিল হয়েছে; নির্বাচিত জায়গায় খালি ফাইল থাকলে সেটি মুছে দাও।"
+                        else -> "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220)
+                    }
                 }
             }
         }
@@ -1164,7 +1249,7 @@ $logs
             val progressHolder = ProgressHolder()
             val progressPoll = object : Runnable {
                 override fun run() {
-                    if (activeVideoTransformer !== transformer) return
+                    if (activeVideoTransformer !== transformer || videoExportCancelled.get()) return
                     val state = transformer.getProgress(progressHolder)
                     if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
                         val progress = progressHolder.progress.coerceIn(0, 100)
@@ -1175,15 +1260,15 @@ $logs
                         }
                         studioStatus?.text = "⏳ ভিডিও Render হচ্ছে… $progress%"
                     }
-                    if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
-                        ui.postDelayed(this, 500L)
-                    }
+                    if (state != Transformer.PROGRESS_STATE_NOT_STARTED) ui.postDelayed(this, 500L)
                 }
             }
             ui.postDelayed(progressPoll, 500L)
         } catch (e: Exception) {
             activeVideoTransformer = null
             output.delete()
+            activeVideoRenderFile = null
+            activeVideoSaveDestination = null
             studioRenderProgress?.visibility = View.GONE
             studioStatus?.text = "ভিডিও Render শুরু করা যায়নি: " + (e.message ?: "ত্রুটি").take(180)
         }
@@ -1298,14 +1383,20 @@ $logs
                 catch (e: Exception) { toast("ভিডিও পিকার খোলা যায়নি") }
             } else showVideoTrimDialog(uri)
         }, lp(4))
-        root.addView(btn("⏹️ চলমান Video Render বাতিল", CARD) {
+        root.addView(btn("⏹️ চলমান Video Render / Save বাতিল", CARD) {
             try {
+                videoExportCancelled.set(true)
                 activeVideoTransformer?.cancel()
                 activeVideoTransformer = null
-                activeVideoRenderFile?.delete()
+                val output = activeVideoRenderFile
+                output?.delete()
+                activeVideoRenderFile = null
                 renderProgress.visibility = View.GONE
-                status.text = "ভিডিও Render বাতিল করা হয়েছে।"
-            } catch (_: Exception) { renderProgress.visibility = View.GONE; status.text = "Render বাতিল করা যায়নি।" }
+                status.text = "ভিডিও Export বাতিলের অনুরোধ নেওয়া হয়েছে। অসম্পূর্ণ ফাইল থাকলে পরিষ্কার করা হচ্ছে।"
+            } catch (_: Exception) {
+                renderProgress.visibility = View.GONE
+                status.text = "Export বাতিলের অনুরোধ সম্পন্ন হয়নি।"
+            }
         }, lp(4))
         val mediaList = tv(studioMediaSummary(), 11f, MUT)
         studioMediaList = mediaList
