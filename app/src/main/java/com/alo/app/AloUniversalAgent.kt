@@ -17,17 +17,20 @@ class AloUniversalAgent(context: Context) {
     fun route(request: String): IntentRoute {
         val q = request.lowercase()
         val domain = when {
-            listOf("গেম", "game", "3d", "2d", "open world", "মাল্টিপ্লেয়ার", "multiplayer").any { q.contains(it) } -> "game"
-            listOf("apk", "অ্যাপ", "android app", "website", "ওয়েবসাইট", "কোড", "code", "github").any { q.contains(it) } -> "software"
+            listOf("ভিডিও এডিট", "video edit", "trim", "render", "রেন্ডার", "ভিডিও কাট", "clip", "reels", "shorts").any { q.contains(it) } -> "video"
+            listOf("creator studio", "স্টুডিও", "ক্যাপশন", "thumbnail", "থাম্বনেইল", "content plan", "কনটেন্ট").any { q.contains(it) } -> "creator"
+            listOf("গেম", "game", "3d", "2d", "open world", "মাল্টিপ্লেয়ার", "multiplayer").any { q.contains(it) } -> "deferred_game"
             listOf("কল", "call", "sms", "মেসেজ পাঠ", "whatsapp", "হোয়াটসঅ্যাপ").any { q.contains(it) } -> "communication"
-            listOf("ফোন", "খুলে দাও", "open app", "স্ক্রিন", "click", "টাইপ", "scroll").any { q.contains(it) } -> "device"
+            listOf("ফোন", "খুলে দাও", "open app", "স্ক্রিন", "click", "টাইপ", "scroll", "tap", "অ্যাপ চালু").any { q.contains(it) } -> "device"
             listOf("রিমাইন্ডার", "অ্যালার্ম", "alarm", "routine", "মনে করিয়ে").any { q.contains(it) } -> "routine"
+            listOf("apk", "অ্যাপ", "android app", "website", "ওয়েবসাইট", "কোড", "code", "github").any { q.contains(it) } -> "software"
             listOf("গবেষণা", "research", "ডকুমেন্ট", "document", "লিখে দাও", "design", "ডিজাইন").any { q.contains(it) } -> "knowledge"
             else -> "general"
         }
-        val sensitive = domain == "communication" || listOf("মুছ", "delete", "কিনে", "purchase", "পাঠাও", "send").any { q.contains(it) }
+        val sensitive = domain == "communication" || listOf("publish", "পাবলিশ", "পাঠাও", "send", "মুছ", "delete", "কিনে", "purchase").any { q.contains(it) }
         return IntentRoute(domain, sensitive, when (domain) {
-            "game" -> GAME_STAGES
+            "video" -> listOf("ভিডিও নির্বাচন", "Trim সময় নির্ধারণ", "Media3 Render", "MP4 Export যাচাই")
+            "creator" -> listOf("Creator Studio খোলা", "কনটেন্ট প্রস্তুতি", "Export/Share", "ব্যবহারকারীর নিশ্চিতকরণ")
             "software" -> listOf("চাহিদা ও আর্কিটেকচার", "প্রজেক্ট ফাইল ও UI", "মূল ফিচার", "বিল্ড", "পরীক্ষা ও সংশোধন", "রিলিজ প্রস্তুতি")
             else -> listOf("অনুরোধ বোঝা", "অনুমতি ও টুল যাচাই", "কাজ সম্পাদন", "ফলাফল যাচাই")
         })
