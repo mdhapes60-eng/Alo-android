@@ -25,4 +25,11 @@ object AloActionSafety {
 
     /** Refuse to click when a label resolves to zero or multiple distinct controls. */
     fun hasUniqueClickTarget(matchCount: Int): Boolean = matchCount == 1
+
+    /** A changed accessibility snapshot is evidence of UI movement, not proof of task completion. */
+    fun screenChangeStatus(before: String, after: String): String = when {
+        before.isBlank() || after.isBlank() -> "স্ক্রিন পড়া যায়নি—ফলাফল নিশ্চিত নয়"
+        before == after -> "স্ক্রিনে দৃশ্যমান পরিবর্তন নেই—ফলাফল নিশ্চিত নয়"
+        else -> "স্ক্রিনে পরিবর্তন দেখা গেছে; কাজের ফল আলাদাভাবে যাচাই করতে হবে"
+    }
 }

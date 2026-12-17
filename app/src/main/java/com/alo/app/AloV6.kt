@@ -2649,12 +2649,39 @@ $details
                             agentSay("▶ $desc")
                             val risky = AloActionSafety.requiresConfirmation(arg) || AloAccess.isRiskyClick(arg)
                             if (risky && !confirmBlocking("আলো \"$arg\" বাটনে চাপ দিতে চায়। দেব?")) { agentOn = false; agentSay("ঠিক আছে, থামলাম।") }
-                            else if (!AloAccess.click(arg, false)) log.add("\"$arg\" বাটন পাওয়া যায়নি")
+                            else {
+                                val before = AloAccess.dump()
+                                if (!AloAccess.click(arg, false)) log.add("\"$arg\" বাটন পাওয়া যায়নি বা একাধিক মিলেছে")
+                                else {
+                                    Thread.sleep(1200)
+                                    log.add("বাটন চাপা হয়েছে; " + AloActionSafety.screenChangeStatus(before, AloAccess.dump()))
+                                }
+                            }
                         }
-                        "TYPE" -> { agentSay("▶ $desc"); if (!AloAccess.type(arg)) log.add("লেখার ঘর পাওয়া যায়নি") }
-                        "SCROLL" -> { agentSay("▶ $desc"); AloAccess.scroll(arg.lowercase() != "up") }
-                        "BACK" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK) }
-                        "HOME" -> { agentSay("▶ $desc"); AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME) }
+                        "TYPE" -> {
+                            agentSay("▶ $desc")
+                            val before = AloAccess.dump()
+                            if (!AloAccess.type(arg)) log.add("লেখার ঘর পাওয়া যায়নি বা নিরাপত্তার কারণে টাইপ বন্ধ")
+                            else { Thread.sleep(900); log.add("লেখা দেওয়ার চেষ্টা হয়েছে; " + AloActionSafety.screenChangeStatus(before, AloAccess.dump())) }
+                        }
+                        "SCROLL" -> {
+                            agentSay("▶ $desc")
+                            val before = AloAccess.dump()
+                            if (!AloAccess.scroll(arg.lowercase() != "up")) log.add("স্ক্রল করা যায়নি")
+                            else { Thread.sleep(900); log.add("স্ক্রল অ্যাকশন হয়েছে; " + AloActionSafety.screenChangeStatus(before, AloAccess.dump())) }
+                        }
+                        "BACK" -> {
+                            agentSay("▶ $desc")
+                            val before = AloAccess.dump()
+                            AloAccess.global(AccessibilityService.GLOBAL_ACTION_BACK)
+                            Thread.sleep(900); log.add("Back অ্যাকশন; " + AloActionSafety.screenChangeStatus(before, AloAccess.dump()))
+                        }
+                        "HOME" -> {
+                            agentSay("▶ $desc")
+                            val before = AloAccess.dump()
+                            AloAccess.global(AccessibilityService.GLOBAL_ACTION_HOME)
+                            Thread.sleep(900); log.add("Home অ্যাকশন; " + AloActionSafety.screenChangeStatus(before, AloAccess.dump()))
+                        }
                         "SMS" -> {
                             val number = arg.substringBefore("::").trim()
                             val message = arg.substringAfter("::", "").trim()

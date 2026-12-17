@@ -119,6 +119,12 @@ class AloActionSafetyTest {
         assertFalse(AloActionSafety.hasUniqueClickTarget(0))
         assertFalse(AloActionSafety.hasUniqueClickTarget(2))
     }
+
+    @Test fun screenSnapshotChangeIsNotTreatedAsCompletionProof() {
+        assertTrue(AloActionSafety.screenChangeStatus("screen A", "screen B").contains("আলাদাভাবে যাচাই"))
+        assertTrue(AloActionSafety.screenChangeStatus("same", "same").contains("নিশ্চিত নয়"))
+        assertTrue(AloActionSafety.screenChangeStatus("", "screen").contains("নিশ্চিত নয়"))
+    }
 }
 
 class AloOwnerAccessTest {
