@@ -3245,22 +3245,26 @@ class AloAccess : AccessibilityService() {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             // Never redirect text into another field when the focused field is a password.
             if (focused?.isPassword == true) return false
-            var target: AccessibilityNodeInfo? = focused?.takeIf {
-                AloActionSafety.canTypeInto(it.isEditable, it.isPassword, it.isVisibleToUser)
+            // Prefer the explicitly focused field. Without focus, type only when
+            // exactly one visible editable field exists; never guess among several.
+            val safeTarget: AccessibilityNodeInfo = if (focused != null) {
+                if (!AloActionSafety.canTypeInto(focused.isEditable, focused.isPassword, focused.isVisibleToUser)) return false
+                focused
+            } else {
+                val editable = mutableListOf<AccessibilityNodeInfo>()
+                fun collect(node: AccessibilityNodeInfo?) {
+                    if (node == null) return
+                    if (AloActionSafety.canTypeInto(node.isEditable, node.isPassword, node.isVisibleToUser)) editable.add(node)
+                    for (i in 0 until node.childCount) collect(node.getChild(i))
+                }
+                collect(root)
+                if (!AloActionSafety.hasUniqueEditableTarget(editable.size)) return false
+                editable.single()
             }
-            if (target == null) walk(root) { n ->
-                if (AloActionSafety.canTypeInto(n.isEditable, n.isPassword, n.isVisibleToUser)) {
-                    target = n
-                    true
-                } else false
-            }
-            val safeTarget = target ?: return false
-            if (Build.VERSION.SDK_INT >= 26) {
-                val hint = safeTarget.hintText?.toString().orEmpty()
-                val label = (safeTarget.text?.toString().orEmpty() + " " +
-                    safeTarget.contentDescription?.toString().orEmpty() + " " + hint)
-                if (AloActionSafety.isSensitiveInputLabel(label)) return false
-            }
+            val hint = if (Build.VERSION.SDK_INT >= 26) safeTarget.hintText?.toString().orEmpty() else ""
+            val label = (safeTarget.text?.toString().orEmpty() + " " +
+                safeTarget.contentDescription?.toString().orEmpty() + " " + hint)
+            if (AloActionSafety.isSensitiveInputLabel(label)) return false
             val b = Bundle()
             b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t)
             return safeTarget.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)

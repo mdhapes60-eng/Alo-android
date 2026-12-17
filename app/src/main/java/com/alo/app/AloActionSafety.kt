@@ -26,6 +26,9 @@ object AloActionSafety {
     /** Refuse to click when a label resolves to zero or multiple distinct controls. */
     fun hasUniqueClickTarget(matchCount: Int): Boolean = matchCount == 1
 
+    /** Refuse to type when an unfocused screen exposes zero or multiple editable fields. */
+    fun hasUniqueEditableTarget(matchCount: Int): Boolean = matchCount == 1
+
     /** A changed accessibility snapshot is evidence of UI movement, not proof of task completion. */
     fun screenChangeStatus(before: String, after: String): String = when {
         before.isBlank() || after.isBlank() -> "স্ক্রিন পড়া যায়নি—ফলাফল নিশ্চিত নয়"

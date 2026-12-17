@@ -136,6 +136,12 @@ class AloActionSafetyTest {
         assertFalse(AloActionSafety.hasUniqueClickTarget(2))
     }
 
+    @Test fun typesWithoutFocusOnlyWhenExactlyOneEditableFieldExists() {
+        assertTrue(AloActionSafety.hasUniqueEditableTarget(1))
+        assertFalse(AloActionSafety.hasUniqueEditableTarget(0))
+        assertFalse(AloActionSafety.hasUniqueEditableTarget(2))
+    }
+
     @Test fun screenSnapshotChangeIsNotTreatedAsCompletionProof() {
         assertTrue(AloActionSafety.screenChangeStatus("screen A", "screen B").contains("আলাদাভাবে যাচাই"))
         assertTrue(AloActionSafety.screenChangeStatus("same", "same").contains("নিশ্চিত নয়"))
