@@ -1,6 +1,5 @@
-// app.js – Offline‑first Mini Play Store implementation
-// Uses IndexedDB (via idb library shim) to store APK blobs locally.
-// No external CDN – a tiny wrapper around IndexedDB is written inline.
+// app.js – Real‑functionality Mini Play Store implementation using IndexedDB
+// Stores: {id, name, icon (Blob|null), apk (Blob), description, uploadedAt}
 
 // ---------- IndexedDB Helper ----------
 const DB_NAME = 'mini-play-store';
@@ -52,18 +51,23 @@ async function deleteApp(id) {
     });
 }
 
-// ---------- UI Logic ----------
+// ---------- UI Elements ----------
 const sections = document.querySelectorAll('.section');
 const navLinks = document.querySelectorAll('.nav-link');
 const uploadForm = document.getElementById('uploadForm');
+const appNameInput = document.getElementById('appName');
+const appIconInput = document.getElementById('appIcon');
 const appFileInput = document.getElementById('appFile');
 const appDescInput = document.getElementById('appDesc');
 const uploadError = document.getElementById('uploadError');
 const uploadSuccess = document.getElementById('uploadSuccess');
-const appsContainer = document.getElementById('appsContainer');
-const noAppsMsg = document.getElementById('noAppsMsg');
 
-// Navigation handling
+const homeAppsContainer = document.getElementById('homeAppsContainer');
+const homeNoAppsMsg = document.getElementById('homeNoAppsMsg');
+const myAppsContainer = document.getElementById('myAppsContainer');
+const myNoAppsMsg = document.getElementById('myNoAppsMsg');
+
+// ---------- Navigation ----------
 function showSection(id) {
     sections.forEach(s => s.classList.toggle('active', s.id === id));
     navLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === `#${id}`));
@@ -78,34 +82,47 @@ navLinks.forEach(link => {
 // CTA button from hero
 document.querySelector('.cta')?.addEventListener('click', () => showSection('upload'));
 
-// Upload form handling
+// ---------- Upload Handling ----------
 uploadForm.addEventListener('submit', async e => {
     e.preventDefault();
+    // Reset messages
     uploadError.hidden = true;
     uploadSuccess.hidden = true;
-    const file = appFileInput.files[0];
-    if (!file) {
+
+    // Validate required fields
+    const name = appNameInput.value.trim();
+    if (!name) {
+        uploadError.textContent = 'App name is required.';
+        uploadError.hidden = false;
+        return;
+    }
+    const apkFile = appFileInput.files[0];
+    if (!apkFile) {
         uploadError.textContent = 'Please select an APK file.';
         uploadError.hidden = false;
         return;
     }
-    if (file.size > 10 * 1024 * 1024) { // 10 MB limit for demo
-        uploadError.textContent = 'File size exceeds 10 MB limit.';
+    if (apkFile.size > 10 * 1024 * 1024) {
+        uploadError.textContent = 'APK exceeds 10 MB size limit.';
         uploadError.hidden = false;
         return;
     }
     const description = appDescInput.value.trim();
+    const iconFile = appIconInput.files[0] || null;
+
     const appRecord = {
-        name: file.name,
+        name,
+        icon: iconFile,
+        apk: apkFile,
         description: description || 'No description provided.',
-        blob: file,
         uploadedAt: new Date().toISOString()
     };
+
     try {
         await addApp(appRecord);
         uploadSuccess.hidden = false;
         uploadForm.reset();
-        renderAppList();
+        await renderAllAppLists();
     } catch (err) {
         console.error(err);
         uploadError.textContent = 'Failed to store the app.';
@@ -113,18 +130,26 @@ uploadForm.addEventListener('submit', async e => {
     }
 });
 
-// Render stored apps
-async function renderAppList() {
-    const apps = await getAllApps();
-    appsContainer.innerHTML = '';
+// ---------- Rendering ----------
+async function renderAppGrid(apps, container, emptyMsgElem) {
+    container.innerHTML = '';
     if (apps.length === 0) {
-        noAppsMsg.hidden = false;
+        emptyMsgElem.hidden = false;
         return;
     }
-    noAppsMsg.hidden = true;
+    emptyMsgElem.hidden = true;
     apps.forEach(app => {
         const card = document.createElement('div');
         card.className = 'app-card';
+        // Icon (if any)
+        if (app.icon) {
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(app.icon);
+            img.alt = `${app.name} icon`;
+            // Revoke when image loads to free memory
+            img.onload = () => URL.revokeObjectURL(img.src);
+            card.appendChild(img);
+        }
         const title = document.createElement('h3');
         title.textContent = app.name;
         const desc = document.createElement('p');
@@ -132,21 +157,28 @@ async function renderAppList() {
         const actions = document.createElement('div');
         actions.className = 'actions';
         const dlBtn = document.createElement('button');
-        dlBtn.textContent = 'Download';
-        dlBtn.addEventListener('click', () => downloadBlob(app.blob, app.name));
+        dlBtn.textContent = 'Download APK';
+        dlBtn.addEventListener('click', () => downloadBlob(app.apk, `${app.name}.apk`));
         const delBtn = document.createElement('button');
         delBtn.textContent = 'Delete';
         delBtn.style.background = '#d32f2f';
         delBtn.addEventListener('click', async () => {
             if (confirm(`Delete "${app.name}"?`)) {
                 await deleteApp(app.id);
-                renderAppList();
+                await renderAllAppLists();
             }
         });
         actions.append(dlBtn, delBtn);
         card.append(title, desc, actions);
-        appsContainer.appendChild(card);
+        container.appendChild(card);
     });
+}
+
+async function renderAllAppLists() {
+    const apps = await getAllApps();
+    // Both Home and My Apps show the same collection (you can later filter if needed)
+    await renderAppGrid(apps, homeAppsContainer, homeNoAppsMsg);
+    await renderAppGrid(apps, myAppsContainer, myNoAppsMsg);
 }
 
 function downloadBlob(blob, filename) {
@@ -160,9 +192,8 @@ function downloadBlob(blob, filename) {
     URL.revokeObjectURL(url);
 }
 
-// Initial render on page load
-document.addEventListener('DOMContentLoaded', () => {
-    renderAppList();
-    // Show home section by default
-    showSection('home');
+// Initial load
+document.addEventListener('DOMContentLoaded', async () => {
+    await renderAllAppLists();
+    showSection('home'); // ensure home is visible on first load
 });
