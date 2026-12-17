@@ -198,3 +198,22 @@ class AloUniversalAgentRoutingTest {
         assertEquals(listOf("b.mp4", "c.mp4"), clips)
     }
 }
+
+
+class AloSubtitleSrtTest {
+    @Test fun createsSequentialBanglaSubtitleCues() {
+        val srt = AloSubtitleSrt.build("প্রথম লাইন\nদ্বিতীয় লাইন", 1500L, 3000L)
+        assertNotNull(srt)
+        assertTrue(srt!!.contains("00:00:01,500 --> 00:00:04,500"))
+        assertTrue(srt.contains("00:00:04,500 --> 00:00:07,500"))
+        assertTrue(srt.contains("প্রথম লাইন"))
+        assertTrue(srt.contains("দ্বিতীয় লাইন"))
+    }
+
+    @Test fun rejectsEmptyTextAndInvalidTiming() {
+        assertNull(AloSubtitleSrt.build("  \n ", 0L, 3000L))
+        assertNull(AloSubtitleSrt.build("Caption", -1L, 3000L))
+        assertNull(AloSubtitleSrt.build("Caption", 0L, 499L))
+        assertNull(AloSubtitleSrt.build("Caption", 0L, 120001L))
+    }
+}

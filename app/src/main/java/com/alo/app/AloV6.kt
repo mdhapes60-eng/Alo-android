@@ -114,6 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var liveBtn: TextView? = null
     private var studioVideoUri: Uri? = null
     private var pendingVoiceVideoTrim = false
+    private var pendingSubtitleSrt = ""
     private val studioMediaUris = mutableListOf<Uri>()
     private val studioTimelineUris = mutableListOf<Uri>()
     private val studioTimelineTrims = mutableMapOf<String, Pair<Long, Long>>()
@@ -1211,6 +1212,65 @@ $logs
             }
     }
 
+    private fun showSubtitleExportDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val captions = EditText(this).apply {
+            hint = "প্রতি লাইনে একটি করে Subtitle লিখো"
+            minLines = 4
+            maxLines = 8
+            gravity = Gravity.TOP
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        }
+        val start = EditText(this).apply {
+            hint = "প্রথম Subtitle শুরুর সময় (সেকেন্ড)"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("0")
+        }
+        val duration = EditText(this).apply {
+            hint = "প্রতি লাইনের সময় (সেকেন্ড)"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("3")
+        }
+        panel.addView(tv("প্রতি লাইনে একটি caption লিখো। প্রতিটি লাইন ধারাবাহিক Subtitle cue হবে।", 13f, MUT))
+        panel.addView(captions, lp(8))
+        panel.addView(tv("প্রথম Subtitle শুরুর সময়", 12f, MUT), lp(4))
+        panel.addView(start, lp(4))
+        panel.addView(tv("প্রতি লাইনের প্রদর্শনের সময়", 12f, MUT), lp(4))
+        panel.addView(duration, lp(4))
+        AlertDialog.Builder(this)
+            .setTitle("📝 Subtitle / SRT তৈরি")
+            .setView(panel)
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("SRT সেভ", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val startMs = ((start.text.toString().toDoubleOrNull() ?: -1.0) * 1000.0).toLong()
+                        val durationMs = ((duration.text.toString().toDoubleOrNull() ?: -1.0) * 1000.0).toLong()
+                        val srt = AloSubtitleSrt.build(captions.text.toString(), startMs, durationMs)
+                        if (srt == null) {
+                            toast("Caption লিখো; সময় ০ বা তার বেশি এবং প্রতি লাইনের সময় ০.৫–১২০ সেকেন্ড দাও।")
+                            return@setOnShowListener
+                        }
+                        pendingSubtitleSrt = srt
+                        val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/x-subrip"
+                            putExtra(Intent.EXTRA_TITLE, "ALO-Subtitles-" + System.currentTimeMillis() + ".srt")
+                        }
+                        try { startActivityForResult(save, 747); dialog.dismiss() }
+                        catch (e: Exception) { toast("SRT সেভের জায়গা খোলা যায়নি: " + (e.message ?: "").take(100)) }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
     @OptIn(UnstableApi::class)
     private fun renderVideoMontage(clips: List<Uri>, destination: Uri) {
         if (clips.size < 2) { toast("কমপক্ষে ২টি ভিডিও প্রয়োজন"); deletePartialVideoDocument(destination); return }
@@ -1612,6 +1672,7 @@ $logs
         root.addView(btn("↕️ Timeline সাজাও / ক্লিপ বাদ দাও", CARD) {
             showTimelineManager(timelineLabel)
         }, lp(4))
+        root.addView(btn("📝 Subtitle / Caption থেকে SRT তৈরি করো", CARD) { showSubtitleExportDialog() }, lp(4))
         root.addView(btn("🎞️ সব ক্লিপ জুড়ে একটি MP4 তৈরি করো", 0xFF256D50.toInt()) {
             if (studioTimelineUris.size < 2) { toast("Montage-এর জন্য অন্তত ২টি ভিডিও ক্লিপ যোগ করো"); return@btn }
             AlertDialog.Builder(this).setTitle("Multi-clip Montage")
@@ -2684,6 +2745,17 @@ $details
             }
             746 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
                 renderVideoMontage(studioTimelineUris.toList(), data.data!!)
+            }
+            747 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                try {
+                    contentResolver.openOutputStream(data.data!!, "w")?.use { it.write(pendingSubtitleSrt.toByteArray(Charsets.UTF_8)) }
+                        ?: throw IllegalStateException("ফাইলে লেখা যাচ্ছে না")
+                    studioStatus?.text = "✅ Subtitle SRT ফাইল সেভ হয়েছে। এটি ভিডিওর পাশে subtitle হিসেবে ব্যবহার করতে পারো; ভিডিওতে স্থায়ীভাবে বসানো হয়নি।"
+                    toast("SRT ফাইল সেভ হয়েছে")
+                } catch (e: Exception) {
+                    studioStatus?.text = "SRT সেভ হয়নি: " + (e.message ?: "ত্রুটি").take(120)
+                    toast("Subtitle ফাইল সেভ করা যায়নি")
+                } finally { pendingSubtitleSrt = "" }
             }
             730 -> if (resultCode == Activity.RESULT_OK) {
                 studioVideoUri = data?.data
