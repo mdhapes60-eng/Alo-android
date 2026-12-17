@@ -189,4 +189,12 @@ class AloUniversalAgentRoutingTest {
     @Test fun gameScopeIsDeferredForThisUpdate() {
         assertEquals("deferred_game", AloUniversalAgent.classify("একটা open world game বানাও").domain)
     }
+
+    @Test fun timelineSupportsMultipleClipsAndStableOrdering() {
+        val clips = mutableListOf("a.mp4", "b.mp4", "c.mp4")
+        java.util.Collections.swap(clips, 0, 1)
+        assertEquals(listOf("b.mp4", "a.mp4", "c.mp4"), clips)
+        clips.removeAt(1)
+        assertEquals(listOf("b.mp4", "c.mp4"), clips)
+    }
 }

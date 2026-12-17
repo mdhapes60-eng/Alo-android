@@ -60,6 +60,9 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import androidx.media3.common.MediaItem
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Composition
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -112,6 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var studioVideoUri: Uri? = null
     private var pendingVoiceVideoTrim = false
     private val studioMediaUris = mutableListOf<Uri>()
+    private val studioTimelineUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
     private var studioRenderProgress: ProgressBar? = null
     private var studioMediaList: TextView? = null
@@ -152,6 +156,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
+        p.getStringSet("studio_timeline_uris", emptySet())?.forEach { raw ->
+            try { val uri = Uri.parse(raw); contentResolver.openAssetFileDescriptor(uri, "r")?.close(); studioTimelineUris.add(uri) } catch (_: Exception) { }
+        }
         p.getStringSet("studio_media_uris", emptySet())?.forEach { raw ->
             try {
                 val uri = Uri.parse(raw)
@@ -1117,6 +1124,115 @@ $logs
             }
     }
 
+    private fun timelineSummary(): String =
+        if (studioTimelineUris.isEmpty()) "এখনো Timeline-এ ভিডিও ক্লিপ যোগ করা হয়নি।"
+        else "Timeline: ${studioTimelineUris.size}/20টি ভিডিও ক্লিপ • ক্রমানুসারে MP4 Export"
+
+    private fun showTimelineManager(label: TextView) {
+        if (studioTimelineUris.isEmpty()) { toast("আগে ভিডিও ক্লিপ যোগ করো"); return }
+        val names = studioTimelineUris.mapIndexed { i, uri ->
+            val name = try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: "ভিডিও ${i + 1}"
+            } catch (_: Exception) { "ভিডিও ${i + 1}" }
+            "${i + 1}. $name"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Timeline ক্লিপ নির্বাচন করো")
+            .setItems(names) { _, index ->
+                val actions = arrayOf("⬆️ এক ধাপ আগে", "⬇️ এক ধাপ পরে", "🗑️ Timeline থেকে বাদ")
+                AlertDialog.Builder(this).setTitle(names[index]).setItems(actions) { _, action ->
+                    when (action) {
+                        0 -> if (index > 0) java.util.Collections.swap(studioTimelineUris, index, index - 1)
+                        1 -> if (index < studioTimelineUris.lastIndex) java.util.Collections.swap(studioTimelineUris, index, index + 1)
+                        2 -> studioTimelineUris.removeAt(index)
+                    }
+                    p.edit().putStringSet("studio_timeline_uris", studioTimelineUris.map { it.toString() }.toSet()).apply()
+                    label.text = timelineSummary()
+                    if (studioTimelineUris.isNotEmpty()) showTimelineManager(label)
+                }.show()
+            }.setNegativeButton("বন্ধ", null).show()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun renderVideoMontage(clips: List<Uri>, destination: Uri) {
+        if (clips.size < 2) { toast("কমপক্ষে ২টি ভিডিও প্রয়োজন"); deletePartialVideoDocument(destination); return }
+        if (activeVideoTransformer != null || activeVideoSaveDestination != null) {
+            studioStatus?.text = "আগের ভিডিও Export এখনো চলছে।"; deletePartialVideoDocument(destination); return
+        }
+        videoExportCancelled.set(false)
+        val output = File(cacheDir, "alo-montage-" + System.currentTimeMillis() + ".mp4")
+        activeVideoRenderFile = output
+        val edited = clips.map { uri -> EditedMediaItem.Builder(MediaItem.fromUri(uri)).build() }
+        val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(edited)
+        val composition = Composition.Builder(sequence).build()
+        val listener = object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                activeVideoTransformer = null
+                if (videoExportCancelled.get()) { output.delete(); activeVideoRenderFile = null; deletePartialVideoDocument(destination); return }
+                val total = output.length()
+                if (!output.exists() || total <= 0L) {
+                    output.delete(); activeVideoRenderFile = null; deletePartialVideoDocument(destination)
+                    ui.post { studioRenderProgress?.visibility = View.GONE; studioStatus?.text = "Montage Render হয়েছে কিন্তু MP4 ফাইল পাওয়া যায়নি।" }
+                    return
+                }
+                thread(name = "alo-montage-save") {
+                    var copied = 0L
+                    try {
+                        contentResolver.openOutputStream(destination, "w")?.use { sink ->
+                            output.inputStream().use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    if (videoExportCancelled.get()) throw InterruptedException("cancelled")
+                                    val count = input.read(buffer); if (count < 0) break
+                                    sink.write(buffer, 0, count); copied += count
+                                    val percent = AloVideoExportProgress.percent(copied, total)
+                                    ui.post { studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = false; progress = percent }; studioStatus?.text = "Montage MP4 সেভ হচ্ছে… $percent%" }
+                                }
+                                sink.flush()
+                            }
+                        } ?: throw IllegalStateException("ফাইলে লেখা যাচ্ছে না")
+                        if (!AloVideoExportProgress.isComplete(videoExportCancelled.get(), copied, total)) throw IllegalStateException("অসম্পূর্ণ MP4")
+                        output.delete(); activeVideoRenderFile = null
+                        ui.post { studioRenderProgress?.visibility = View.GONE; studioStatus?.text = "✅ ${clips.size}টি ক্লিপ জুড়ে Montage MP4 Export সফল হয়েছে।"; toast("ALO Montage সেভ হয়েছে") }
+                    } catch (e: Exception) {
+                        output.delete(); activeVideoRenderFile = null; deletePartialVideoDocument(destination)
+                        ui.post { studioRenderProgress?.visibility = View.GONE; studioStatus?.text = "Montage Export সম্পূর্ণ হয়নি: " + (e.message ?: "ত্রুটি").take(140) }
+                    }
+                }
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                activeVideoTransformer = null; output.delete(); activeVideoRenderFile = null; deletePartialVideoDocument(destination)
+                ui.post { studioRenderProgress?.visibility = View.GONE; studioStatus?.text = "Montage Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(180) }
+            }
+        }
+        try {
+            val transformer = Transformer.Builder(this).addListener(listener).build()
+            activeVideoTransformer = transformer
+            studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = true; progress = 0 }
+            studioStatus?.text = "⏳ ${clips.size}টি ভিডিও ক্লিপ Timeline অনুযায়ী জোড়া লাগানো হচ্ছে…"
+            transformer.start(composition, output.absolutePath)
+            val holder = ProgressHolder()
+            val poll = object : Runnable {
+                override fun run() {
+                    if (activeVideoTransformer !== transformer || videoExportCancelled.get()) return
+                    val state = transformer.getProgress(holder)
+                    if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        val value = holder.progress.coerceIn(0, 100)
+                        studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = false; progress = value }
+                        studioStatus?.text = "⏳ Montage Render হচ্ছে… $value%"
+                    }
+                    if (state != Transformer.PROGRESS_STATE_NOT_STARTED) ui.postDelayed(this, 500L)
+                }
+            }
+            ui.postDelayed(poll, 500L)
+        } catch (e: Exception) {
+            activeVideoTransformer = null; output.delete(); activeVideoRenderFile = null; deletePartialVideoDocument(destination)
+            studioRenderProgress?.visibility = View.GONE
+            studioStatus?.text = "Montage শুরু করা যায়নি: " + (e.message ?: "ত্রুটি").take(160)
+        }
+    }
+
     private fun deletePartialVideoDocument(uri: Uri?): Boolean {
         if (uri == null) return true
         return try { DocumentsContract.deleteDocument(contentResolver, uri) }
@@ -1414,6 +1530,35 @@ $logs
             } catch (e: Exception) { toast("Gallery picker খোলা যায়নি: " + (e.message ?: "").take(100)) }
         }, lp(4))
         root.addView(mediaList, lp(4))
+        root.addView(tv("🎬 Multi-clip Timeline / Montage", 16f, TX, true), lp(12))
+        val timelineLabel = tv(timelineSummary(), 11f, MUT)
+        root.addView(timelineLabel, lp(4))
+        root.addView(btn("＋ একাধিক ভিডিও ক্লিপ যোগ করো", CARD) {
+            try {
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(pick, 745)
+            } catch (e: Exception) { toast("ভিডিও ক্লিপ বাছাই করা যায়নি: " + (e.message ?: "").take(90)) }
+        }, lp(4))
+        root.addView(btn("↕️ Timeline সাজাও / ক্লিপ বাদ দাও", CARD) {
+            showTimelineManager(timelineLabel)
+        }, lp(4))
+        root.addView(btn("🎞️ সব ক্লিপ জুড়ে একটি MP4 তৈরি করো", 0xFF256D50.toInt()) {
+            if (studioTimelineUris.size < 2) { toast("Montage-এর জন্য অন্তত ২টি ভিডিও ক্লিপ যোগ করো"); return@btn }
+            AlertDialog.Builder(this).setTitle("Multi-clip Montage")
+                .setMessage("${studioTimelineUris.size}টি ক্লিপ বর্তমান Timeline ক্রমে জোড়া দিয়ে একটি MP4 তৈরি হবে। Crossfade transition এই Media3 সংস্করণে সমর্থিত নয়।")
+                .setNegativeButton("বাতিল", null)
+                .setPositiveButton("Export") { _, _ ->
+                    val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "video/mp4"
+                        putExtra(Intent.EXTRA_TITLE, "ALO-Montage-" + System.currentTimeMillis() + ".mp4")
+                    }
+                    try { startActivityForResult(save, 746) } catch (e: Exception) { toast("Export location খোলা যায়নি") }
+                }.show()
+        }, lp(4))
         root.addView(btn("🧹 নির্বাচিত মিডিয়া মুছে ফেলো", CARD) {
             studioMediaUris.clear()
             p.edit().remove("studio_media_uris").apply()
@@ -2456,6 +2601,23 @@ $details
                 val destination = data.data!!
                 if (source != null) renderTrimmedVideo(source, destination)
                 else studioStatus?.text = "ভিডিওর URI পাওয়া যায়নি।"
+            }
+            745 -> if (resultCode == Activity.RESULT_OK && data != null) {
+                val picked = mutableListOf<Uri>()
+                data.clipData?.let { clips -> for (i in 0 until clips.itemCount) picked.add(clips.getItemAt(i).uri) }
+                if (picked.isEmpty() && data.data != null) picked.add(data.data!!)
+                picked.forEach { uri ->
+                    if (studioTimelineUris.size < 20 && !studioTimelineUris.contains(uri)) {
+                        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                        studioTimelineUris.add(uri)
+                    }
+                }
+                p.edit().putStringSet("studio_timeline_uris", studioTimelineUris.map { it.toString() }.toSet()).apply()
+                studioStatus?.text = "Timeline-এ ${studioTimelineUris.size}টি ক্লিপ রাখা হয়েছে। ক্রম সাজিয়ে Montage Export করতে পারো।"
+                if (currentScreen == "studio") studioMediaList?.text = studioMediaSummary()
+            }
+            746 -> if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                renderVideoMontage(studioTimelineUris.toList(), data.data!!)
             }
             730 -> if (resultCode == Activity.RESULT_OK) {
                 studioVideoUri = data?.data
