@@ -18,4 +18,11 @@ object AloActionSafety {
         "password|passcode|one.?time.?password|otp|verification code|security code|pin code|cvv|cvc|পাসওয়ার্ড|পাসওয়ার্ড|ওটিপি|যাচাইকরণ কোড|পিন কোড",
         RegexOption.IGNORE_CASE
     ).containsMatchIn(label)
+
+    /** A click target must be visible, enabled, and explicitly clickable. */
+    fun canClickTarget(isVisible: Boolean, isEnabled: Boolean, isClickable: Boolean): Boolean =
+        isVisible && isEnabled && isClickable
+
+    /** Refuse to click when a label resolves to zero or multiple distinct controls. */
+    fun hasUniqueClickTarget(matchCount: Int): Boolean = matchCount == 1
 }

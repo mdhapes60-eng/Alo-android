@@ -106,6 +106,19 @@ class AloActionSafetyTest {
         assertFalse(AloActionSafety.requiresConfirmation("Open settings", "Settings screen"))
         assertFalse(AloActionSafety.requiresConfirmation("Next", "Choose a language"))
     }
+
+    @Test fun clicksOnlyVisibleEnabledClickableTargets() {
+        assertTrue(AloActionSafety.canClickTarget(true, true, true))
+        assertFalse(AloActionSafety.canClickTarget(false, true, true))
+        assertFalse(AloActionSafety.canClickTarget(true, false, true))
+        assertFalse(AloActionSafety.canClickTarget(true, true, false))
+    }
+
+    @Test fun refusesAmbiguousOrMissingClickTargets() {
+        assertTrue(AloActionSafety.hasUniqueClickTarget(1))
+        assertFalse(AloActionSafety.hasUniqueClickTarget(0))
+        assertFalse(AloActionSafety.hasUniqueClickTarget(2))
+    }
 }
 
 class AloOwnerAccessTest {

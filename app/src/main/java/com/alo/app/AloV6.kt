@@ -3071,16 +3071,40 @@ class AloAccess : AccessibilityService() {
         fun click(t: String, exact: Boolean): Boolean {
             if (t.isBlank()) return false
             val root = inst?.rootInActiveWindow ?: return false
-            return walk(root) { n ->
-                val x1 = n.text?.toString() ?: ""
-                val x2 = n.contentDescription?.toString() ?: ""
-                val hit = if (exact) x1.equals(t, true) || x2.equals(t, true) else x1.contains(t, true) || x2.contains(t, true)
-                if (hit) {
-                    var x: AccessibilityNodeInfo? = n
-                    while (x != null && !x.isClickable) x = x.parent
-                    x?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-                } else false
+            fun findTargets(useExact: Boolean): List<AccessibilityNodeInfo> {
+                val targets = mutableListOf<AccessibilityNodeInfo>()
+                fun collect(node: AccessibilityNodeInfo?) {
+                    if (node == null) return
+                    val x1 = node.text?.toString() ?: ""
+                    val x2 = node.contentDescription?.toString() ?: ""
+                    val hit = if (useExact) x1.equals(t, true) || x2.equals(t, true)
+                        else x1.contains(t, true) || x2.contains(t, true)
+                    if (hit && node.isVisibleToUser) {
+                        var target: AccessibilityNodeInfo? = node
+                        while (target != null && AloActionSafety.canClickTarget(
+                                target.isVisibleToUser, target.isEnabled, target.isClickable
+                            ).not()) {
+                            if (target.isClickable) break
+                            target = target.parent
+                        }
+                        if (target != null && AloActionSafety.canClickTarget(
+                                target.isVisibleToUser, target.isEnabled, target.isClickable
+                            )) targets.add(target)
+                    }
+                    for (i in 0 until node.childCount) collect(node.getChild(i))
+                }
+                collect(root)
+                // A label can be exposed by both a child and its clickable parent.
+                return targets.distinctBy { target ->
+                    val r = android.graphics.Rect()
+                    target.getBoundsInScreen(r)
+                    "${target.packageName}|${target.className}|${target.viewIdResourceName}|${r.left},${r.top},${r.right},${r.bottom}"
+                }
             }
+            val exactTargets = findTargets(true)
+            val candidates = if (exactTargets.isNotEmpty()) exactTargets else findTargets(exact)
+            if (!AloActionSafety.hasUniqueClickTarget(candidates.size)) return false
+            return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         fun isRiskyClick(t: String): Boolean {
             if (t.isBlank()) return false
