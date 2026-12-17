@@ -1255,7 +1255,7 @@ $logs
                         val srt = AloSubtitleSrt.build(captions.text.toString(), startMs, durationMs)
                         if (srt == null) {
                             toast("Caption লিখো; সময় ০ বা তার বেশি এবং প্রতি লাইনের সময় ০.৫–১২০ সেকেন্ড দাও।")
-                            return@setOnShowListener
+                            return@setOnClickListener
                         }
                         pendingSubtitleSrt = srt
                         val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
