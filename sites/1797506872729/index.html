@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PlayStoreWeb Admin Panel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="header">
+    <h1 class="logo">PlayStoreWeb Admin</h1>
+    <nav class="top-nav" role="navigation" aria-label="Main navigation">
+      <button id="nav-dashboard" class="nav-btn active" aria-controls="section-dashboard">Dashboard</button>
+      <button id="nav-users" class="nav-btn" aria-controls="section-users">Users</button>
+      <button id="nav-apps" class="nav-btn" aria-controls="section-apps">Apps</button>
+    </nav>
+  </header>
+
+  <main class="main-content">
+    <!-- Dashboard Section -->
+    <section id="section-dashboard" class="section active" aria-labelledby="dashboard-heading">
+      <h2 id="dashboard-heading">Dashboard</h2>
+      <p class="intro">Welcome, Admin! Use the navigation above to manage users and apps.</p>
+      <div class="stats-grid">
+        <div class="card stat-card">
+          <h3>Total Users</h3>
+          <p id="total-users" class="stat-number">0</p>
+        </div>
+        <div class="card stat-card">
+          <h3>Total Apps</h3>
+          <p id="total-apps" class="stat-number">0</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Users Section -->
+    <section id="section-users" class="section" aria-labelledby="users-heading">
+      <h2 id="users-heading">User Management</h2>
+      <div class="flex-row">
+        <div class="card user-list">
+          <h3>Existing Users</h3>
+          <table id="users-table" class="data-table">
+            <thead>
+              <tr><th>Email</th><th>Role</th><th>Actions</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card user-form">
+          <h3>Add New User</h3>
+          <form id="add-user-form" novalidate>
+            <label for="user-email">Email</label>
+            <input type="email" id="user-email" required placeholder="user@example.com" aria-required="true">
+            <label for="user-role">Role</label>
+            <select id="user-role" required aria-required="true">
+              <option value="" disabled selected>Select role</option>
+              <option value="admin">Admin</option>
+              <option value="editor">Editor</option>
+              <option value="viewer">Viewer</option>
+            </select>
+            <button type="submit" class="primary-btn">Add User</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Apps Section -->
+    <section id="section-apps" class="section" aria-labelledby="apps-heading">
+      <h2 id="apps-heading">App Management</h2>
+      <div class="flex-row">
+        <div class="card app-list">
+          <h3>Existing Apps</h3>
+          <table id="apps-table" class="data-table">
+            <thead>
+              <tr><th>Name</th><th>Package ID</th><th>Actions</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card app-form">
+          <h3>Add New App</h3>
+          <form id="add-app-form" novalidate>
+            <label for="app-name">App Name</label>
+            <input type="text" id="app-name" required placeholder="My Cool App" aria-required="true">
+            <label for="app-package">Package ID</label>
+            <input type="text" id="app-package" required placeholder="com.example.myapp" aria-required="true">
+            <button type="submit" class="primary-btn">Add App</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>&copy; 2026 PlayStoreWeb. All rights reserved.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
