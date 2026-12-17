@@ -134,6 +134,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         p = getSharedPreferences("alo", MODE_PRIVATE)
+        p.getStringSet("studio_media_uris", emptySet())?.forEach { raw ->
+            try {
+                val uri = Uri.parse(raw)
+                contentResolver.openAssetFileDescriptor(uri, "r")?.close()
+                studioMediaUris.add(uri)
+            } catch (_: Exception) { }
+        }
         p.getString("work_feed", "")?.lineSequence()?.filter { it.isNotBlank() }?.take(40)?.forEach { workEvents.add(it) }
         currentWorkTitle = p.getString("work_title", "নতুন কাজ") ?: "নতুন কাজ"
         currentWorkStage = p.getString("work_stage", "অপেক্ষা করছে") ?: "অপেক্ষা করছে"
@@ -2124,6 +2131,7 @@ $details
                         studioMediaUris.add(uri)
                     }
                 }
+                p.edit().putStringSet("studio_media_uris", studioMediaUris.map { it.toString() }.toSet()).apply()
                 studioStatus?.text = if (studioMediaUris.isNotEmpty())
                     "✅ ${studioMediaUris.size}টি ছবি/ভিডিও নির্বাচন করা হয়েছে। Storyboard তৈরি করতে পারো।"
                 else "কোনো মিডিয়া নির্বাচন করা হয়নি।"
