@@ -8,8 +8,8 @@ android {
   buildTypes {
     getByName("release") {
       isMinifyEnabled = false
-      // Use Gradle's automatically managed debug certificate for private testing builds.
-      // No manually configured keystore or GitHub signing secrets are required.
+      // CI restores a stable cached debug keystore for repeat private-testing builds.
+      // This certificate is not intended for Play Store production releases.
       signingConfig = signingConfigs.getByName("debug")
     }
   }

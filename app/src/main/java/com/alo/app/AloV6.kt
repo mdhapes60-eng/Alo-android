@@ -2728,10 +2728,18 @@ $details
                     val arg = act.substringAfter(":", "").trim()
                     when (cmd) {
                         "DONE" -> {
-                            taskConfirmedComplete = true
-                            agentSay("✅ $arg")
-                            recordWork("কাজ সম্পন্ন — ফলাফল যাচাই করা হয়েছে", arg, 100)
-                            ui.post { speak(arg) }
+                            val finalScreen = AloAccess.dump()
+                            if (AloActionSafety.hasExplicitCompletionEvidence(finalScreen)) {
+                                taskConfirmedComplete = true
+                                agentSay("✅ $arg")
+                                recordWork("কাজ সম্পন্ন — স্ক্রিনে সফলতার বার্তা পাওয়া গেছে", "$arg\\n\\nস্ক্রিনের প্রমাণ: " + finalScreen.take(900), 100)
+                                ui.post { speak(arg) }
+                            } else {
+                                taskAwaitingUser = true
+                                val verifyMessage = "কাজটি শেষ হয়েছে বলে AI জানিয়েছে, কিন্তু স্ক্রিনে সফলতার স্পষ্ট বার্তা পাওয়া যায়নি। তাই আমি সফল বলে নিশ্চিত করছি না। স্ক্রিনে দেখে তুমি নিশ্চিত করো।"
+                                agentSay(verifyMessage)
+                                recordWork("তোমার যাচাই প্রয়োজন — সফলতা নিশ্চিত নয়", "$arg\\n\\nশেষ স্ক্রিন: " + finalScreen.take(900))
+                            }
                             agentOn = false
                         }
                         "ASK" -> { taskAwaitingUser = true; recordWork("তোমার সিদ্ধান্তের অপেক্ষা", arg); ui.post { addMsg("model", arg); if (currentScreen != "work") bubble("model", arg); speak(arg) }; agentOn = false }
@@ -3272,7 +3280,7 @@ class AloAccess : AccessibilityService() {
         fun scroll(fwd: Boolean): Boolean {
             val root = inst?.rootInActiveWindow ?: return false
             return walk(root) { n ->
-                if (n.isScrollable) { n.performAction(if (fwd) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD); true } else false
+                if (n.isScrollable) n.performAction(if (fwd) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) else false
             }
         }
     }

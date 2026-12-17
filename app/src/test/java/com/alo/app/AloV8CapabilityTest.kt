@@ -118,6 +118,21 @@ class AloActionSafetyTest {
         assertTrue(AloActionSafety.requiresConfirmation("ঠিক আছে", "সব ফাইল মুছে ফেলতে চান?"))
     }
 
+    @Test fun asksBeforeSharingUploadsPermissionsAndAccountChanges() {
+        assertTrue(AloActionSafety.requiresConfirmation("Share"))
+        assertTrue(AloActionSafety.requiresConfirmation("Upload"))
+        assertTrue(AloActionSafety.requiresConfirmation("Allow", "Grant permission to access photos"))
+        assertTrue(AloActionSafety.requiresConfirmation("Log out"))
+    }
+
+    @Test fun requiresExplicitPositiveEvidenceBeforeMarkingTaskComplete() {
+        assertTrue(AloActionSafety.hasExplicitCompletionEvidence("File saved successfully"))
+        assertTrue(AloActionSafety.hasExplicitCompletionEvidence("আপলোড সম্পন্ন হয়েছে"))
+        assertFalse(AloActionSafety.hasExplicitCompletionEvidence("Upload failed"))
+        assertFalse(AloActionSafety.hasExplicitCompletionEvidence("বার্তা পাঠানো হয়নি"))
+        assertFalse(AloActionSafety.hasExplicitCompletionEvidence(""))
+    }
+
     @Test fun allowsOrdinaryNavigationAndTyping() {
         assertFalse(AloActionSafety.requiresConfirmation("Open settings", "Settings screen"))
         assertFalse(AloActionSafety.requiresConfirmation("Next", "Choose a language"))
