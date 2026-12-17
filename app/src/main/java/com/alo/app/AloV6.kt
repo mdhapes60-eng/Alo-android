@@ -111,6 +111,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingVoiceVideoTrim = false
     private val studioMediaUris = mutableListOf<Uri>()
     private var studioStatus: TextView? = null
+    private var studioRenderProgress: ProgressBar? = null
     private var studioMediaList: TextView? = null
     private var activeVideoTransformer: Transformer? = null
     private var pendingVideoRenderUri: Uri? = null
@@ -1124,6 +1125,7 @@ $logs
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                 activeVideoTransformer = null
+                ui.post { studioRenderProgress?.visibility = View.GONE }
                 thread(name = "alo-video-save") {
                     try {
                         contentResolver.openOutputStream(destination, "w")?.use { sink ->
@@ -1146,17 +1148,36 @@ $logs
             ) {
                 activeVideoTransformer = null
                 output.delete()
-                ui.post { studioStatus?.text = "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220) }
+                ui.post {
+                    studioRenderProgress?.visibility = View.GONE
+                    studioStatus?.text = "❌ ভিডিও Render ব্যর্থ: " + (exportException.message ?: "Media3 error").take(220)
+                }
+            }
+            override fun onProgress(
+                composition: androidx.media3.transformer.Composition,
+                progressHolder: androidx.media3.transformer.ProgressHolder
+            ) {
+                val progress = progressHolder.progress.coerceIn(0, 100)
+                ui.post {
+                    studioRenderProgress?.apply {
+                        visibility = View.VISIBLE
+                        isIndeterminate = progress <= 0
+                        this.progress = progress
+                    }
+                    studioStatus?.text = if (progress > 0) "⏳ ভিডিও Render হচ্ছে… $progress%" else "⏳ ভিডিও Render হচ্ছে…"
+                }
             }
         }
         try {
             val transformer = Transformer.Builder(this).addListener(listener).build()
             activeVideoTransformer = transformer
-            studioStatus?.text = "⏳ Media3 দিয়ে ভিডিও Trim ও MP4 Render চলছে… অ্যাপ খোলা রাখো।"
+            studioRenderProgress?.apply { visibility = View.VISIBLE; isIndeterminate = true; progress = 0 }
+            studioStatus?.text = "⏳ Media3 দিয়ে ভিডিও Trim ও MP4 Render চলছে…"
             transformer.start(EditedMediaItem.Builder(item).build(), output.absolutePath)
         } catch (e: Exception) {
             activeVideoTransformer = null
             output.delete()
+            studioRenderProgress?.visibility = View.GONE
             studioStatus?.text = "ভিডিও Render শুরু করা যায়নি: " + (e.message ?: "ত্রুটি").take(180)
         }
     }
@@ -1207,6 +1228,12 @@ $logs
         val status = tv("তোমার আইডিয়া লিখে AI দিয়ে তৈরি শুরু করো।", 12f, MUT)
         studioStatus = status
         root.addView(status, lp(2))
+        val renderProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        studioRenderProgress = renderProgress
+        root.addView(renderProgress, lp(4))
         lateinit var generate: TextView
         generate = btn("✨ AI দিয়ে তৈরি করো") {
             val idea = prompt.text.toString().trim()
@@ -1269,8 +1296,9 @@ $logs
                 activeVideoTransformer?.cancel()
                 activeVideoTransformer = null
                 activeVideoRenderFile?.delete()
+                renderProgress.visibility = View.GONE
                 status.text = "ভিডিও Render বাতিল করা হয়েছে।"
-            } catch (_: Exception) { status.text = "Render বাতিল করা যায়নি।" }
+            } catch (_: Exception) { renderProgress.visibility = View.GONE; status.text = "Render বাতিল করা যায়নি।" }
         }, lp(4))
         val mediaList = tv(studioMediaSummary(), 11f, MUT)
         studioMediaList = mediaList
