@@ -56,6 +56,32 @@ class AloCloudAccount(private val context: Context) {
 
     fun isAdmin(): Boolean = currentUser()?.isAdmin == true
 
+    /** Owner recognition for a normal account never grants Admin permissions. */
+    fun isOwnerRecognized(): Boolean {
+        val user = currentUser() ?: return false
+        return prefs.getString("owner_identity_verified_uid", "") == user.uid
+    }
+
+    @Synchronized
+    fun verifyOwnerAnswers(answers: List<String>): Boolean {
+        val user = currentUser() ?: return false
+        if (user.isAdmin) return true
+        if (answers.size != 4) return false
+        val salt = hexBytes("9d74c81e21a043f2b61c7a5d8e390b12")
+        val expected = listOf(
+            "bebb14b2cb15380402eb87ee4d7ac4cba43374e92576211a24e1204f462a2d11",
+            "8797cac58861f05ee534dfbced158fb1baf4a3432e603b99c2e17c95a99f6d3d",
+            "592479a3399a8958cf16c5e13810736d2fff5295e4dd6ea7a65789c40d83b143",
+            "be1e5bb70b8819c3f4963c6065007584fe6c46708562d12fed8775d7879b47c3"
+        )
+        val valid = answers.indices.all { i ->
+            val normalized = java.text.Normalizer.normalize(answers[i].trim(), java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+            normalized.isNotBlank() && MessageDigest.isEqual(derive(normalized, salt), hexBytes(expected[i]))
+        }
+        if (valid) prefs.edit().putString("owner_identity_verified_uid", user.uid).apply()
+        return valid
+    }
+
     @Synchronized
     fun signUp(emailInput: String, password: String): User {
         val email = validEmail(emailInput)
@@ -104,6 +130,7 @@ class AloCloudAccount(private val context: Context) {
             .remove("account_email_verified")
             .remove("account_local_session")
             .remove("account_owner_session")
+            .remove("owner_identity_verified_uid")
             .remove("account_token_expiry")
             .apply()
         // Clear obsolete Firebase tokens from older private builds.
