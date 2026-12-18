@@ -4063,15 +4063,10 @@ class LiveService : Service() {
         val generation = pgen
         val durationMs = (b.size + 47L) / 48L
         startAudioPlaybackWorker()
-        // Keep every fresh audio segment in order. A larger bounded queue absorbs
-        // short network bursts; a brief timed wait applies backpressure instead
-        // of deleting already-received speech and creating audible gaps.
-        val queued = try {
-            audioQueue.offer(generation to b, 30, TimeUnit.MILLISECONDS)
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        }
+        // Never block the OkHttp WebSocket callback while receiving model audio.
+        // Playback has its own worker; blocking here can delay later packets and
+        // make an otherwise healthy stream sound fragmented.
+        val queued = audioQueue.offer(generation to b)
         if (!queued) {
             android.util.Log.w("AloLiveService", "Live audio queue remained full; packet could not be queued")
             return
