@@ -2691,7 +2691,7 @@ $details
     private fun send(text: String) {
         val t = text.trim(); if (t.isEmpty() || busy) return
         if (cloudAccount.currentUser() == null) { show("auth"); toast("আগে Login অথবা User Account তৈরি করো"); return }
-        if (Regex("(কে\\s*(তোমাকে|তোমার)\\s*(তৈরি|বানিয়েছে|বানিয়েছে|সৃষ্টি)|কে\\s*(তোমার|তোমাকে)\\s*(প্রকৃত\\s*)?মালিক)", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+        if (Regex("((কে\\s*(তোমাকে|তোমার)|(তোমাকে|তোমার)\\s*কে)\\s*(তৈরি|বানিয়েছে|বানিয়েছে|সৃষ্টি)|(কে\\s*(তোমার|তোমাকে)\\s*(প্রকৃত\\s*)?মালিক)", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
             if (cloudAccount.isAdmin() || cloudAccount.isOwnerRecognized()) {
                 val reply = "আমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। 💜"
                 addMsg("user", t); bubble("user", t); addMsg("model", reply); bubble("model", reply); speak(reply)
