@@ -2222,7 +2222,7 @@ $details
             tv("Verified owner: ${user.email}", 13f, MUT),
             card().apply {
                 addView(tv("Admin Security", 16f, TX, true))
-                addView(tv("Owner access Firebase Authentication-এর verified Gmail দিয়ে যাচাই করা হয়। স্থানীয় UI gate একা server-side security-এর বিকল্প নয়।", 12f, MUT))
+                addView(tv("Owner access এই private-test build-এ app-এর local Owner credential দিয়ে যাচাই করা হয়। এটি server-side security নয়; public release-এর আগে server-based role protection যোগ করতে হবে।", 12f, MUT))
             },
             card().apply {
                 addView(tv("📱 Local Data Manager", 16f, TX, true))
