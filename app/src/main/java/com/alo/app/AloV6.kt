@@ -54,6 +54,7 @@ import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioRecord
+import android.media.audiofx.AcousticEchoCanceler
 import android.media.ImageReader
 import android.media.MediaRecorder
 import android.media.MediaMetadataRetriever
@@ -3695,6 +3696,8 @@ class LiveService : Service() {
     @Volatile private var ws: WebSocket? = null
     @Volatile private var previousWs: WebSocket? = null
     private var rec: AudioRecord? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var echoCancellationReady = false
     @Volatile private var track: AudioTrack? = null
     private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(24)
     @Volatile private var audioWorkerStarted = false
@@ -3968,13 +3971,28 @@ class LiveService : Service() {
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0) throw IllegalStateException("AudioRecord buffer size invalid: $min")
             val r = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 2560))
-            rec = r; r.startRecording()
+            rec = r
+            echoCancellationReady = false
+            try {
+                if (AcousticEchoCanceler.isAvailable()) {
+                    echoCanceler = AcousticEchoCanceler.create(r.audioSessionId)?.apply {
+                        enabled = true
+                        echoCancellationReady = this.enabled
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("AloLiveService", "Acoustic echo cancellation unavailable", e)
+            }
+            if (!p.contains("bargein")) {
+                p.edit().putBoolean("bargein", echoCancellationReady).apply()
+            }
+            r.startRecording()
             thread {
                 val buf = ByteArray(1280) // 40 ms PCM packet at 16 kHz, mono, 16-bit
                 while (run) {
                     val n = try { r.read(buf, 0, buf.size) } catch (e: Exception) { -1 }
                     if (n <= 0) continue
-                    if (!p.getBoolean("bargein", false) && System.currentTimeMillis() < muteUntil) continue
+                    if (!p.getBoolean("bargein", echoCancellationReady) && System.currentTimeMillis() < muteUntil) continue
                     send("{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"" + Base64.encodeToString(buf, 0, n, Base64.NO_WRAP) + "\"}}}")
                 }
             }
@@ -4116,6 +4134,9 @@ class LiveService : Service() {
         h.post { onSpeechState?.invoke(false) }
         try { rec?.stop(); rec?.release() } catch (e: Exception) {}
         rec = null
+        try { echoCanceler?.enabled = false; echoCanceler?.release() } catch (e: Exception) {}
+        echoCanceler = null
+        echoCancellationReady = false
         try { track?.stop(); track?.release() } catch (e: Exception) {}
         track = null
         try { ws?.close(1000, "bye") } catch (e: Exception) {}
