@@ -1003,6 +1003,7 @@ $logs
             row("Admin Owner Verification", if (cloudAccount.isAdmin()) "✅ Verified Admin: ${AloCloudAccount.ADMIN_EMAIL}" else "শুধু verified owner Gmail দিয়ে Admin login") { accountDialog() },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
+            row("Magic Hour Text-to-Video API (ফ্রি ক্রেডিট)", if (AloSecrets.get(this, "magichour_video").isBlank()) "ফ্রি অ্যাকাউন্টের API Key যোগ করো; ক্রেডিট সীমিত" else "🔐 API Key নিরাপদে সংরক্ষিত") { textDialog("Magic Hour Text-to-Video API Key", "magichour_video", true) },
             row("OpenAI Key", if ((AloSecrets.get(this, "openai")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("OpenAI API Key", "openai", true) },
             row("Claude Key", if ((AloSecrets.get(this, "claude")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("Anthropic Claude API Key", "claude", true) },
             row("Grok Key", if ((AloSecrets.get(this, "xai")).isEmpty()) "ঐচ্ছিক API key" else "✅ দেওয়া আছে") { textDialog("xAI Grok API Key", "xai", true) },
@@ -1539,6 +1540,103 @@ $logs
         }.joinToString("\n")
     }
 
+
+    private fun startMagicHourVideo(idea: String, seconds: Int, status: TextView, generate: TextView) {
+        val apiKey = AloSecrets.get(this, "magichour_video")
+        if (apiKey.isBlank()) {
+            status.text = "Magic Hour-এর ফ্রি API Key যোগ করতে Settings খুলছি।"
+            generate.isEnabled = true
+            show("settings")
+            toast("Settings-এ Magic Hour API Key যোগ করো")
+            return
+        }
+        generate.isEnabled = false
+        status.text = "🎬 Magic Hour AI ভিডিও তৈরি শুরু হচ্ছে… 480p, 9:16, " + seconds + " সেকেন্ড।"
+        thread(name = "alo-magic-hour-video") {
+            try {
+                val requestBody = JSONObject()
+                    .put("model", "ltx-2.5")
+                    .put("resolution", "480p")
+                    .put("aspect_ratio", "9:16")
+                    .put("end_seconds", seconds)
+                    .put("audio", true)
+                    .put("name", "ChatGPT Gallery Story")
+                    .put("style", JSONObject().put("prompt",
+                        "Create a complete vertical 9:16 cinematic short video for YouTube Shorts, exactly " + seconds + " seconds. " +
+                        "Use coherent realistic scenes, clear subject, natural camera motion, polished lighting and a satisfying ending. " +
+                        "Generate suitable synchronized natural ambient sound and music where supported. Story idea: " + idea))
+                val create = (URL("https://api.magichour.ai/v1/text-to-video").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    setRequestProperty("Authorization", "Bearer " + apiKey)
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                    doOutput = true
+                }
+                create.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+                val createCode = create.responseCode
+                val createText = (if (createCode in 200..299) create.inputStream else create.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                create.disconnect()
+                if (createCode !in 200..299) {
+                    val detail = try { JSONObject(createText).optString("message", createText) } catch (_: Exception) { createText }
+                    throw IllegalStateException("Magic Hour HTTP " + createCode + ": " + detail.take(220))
+                }
+                val projectId = JSONObject(createText).optString("id")
+                if (projectId.isBlank()) throw IllegalStateException("ভিডিও Project ID পাওয়া যায়নি")
+                var downloadUrl = ""
+                for (attempt in 0 until 60) {
+                    Thread.sleep(10000)
+                    val check = (URL("https://api.magichour.ai/v1/video-projects/" + Uri.encode(projectId)).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        setRequestProperty("Authorization", "Bearer " + apiKey)
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    val checkCode = check.responseCode
+                    val checkText = (if (checkCode in 200..299) check.inputStream else check.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    check.disconnect()
+                    if (checkCode !in 200..299) throw IllegalStateException("ভিডিও status HTTP " + checkCode)
+                    val data = JSONObject(checkText)
+                    val finalStatus = data.optString("status", "unknown")
+                    ui.post { status.text = "🎬 AI ভিডিও Render হচ্ছে… (" + finalStatus + ") • " + (attempt + 1) + "/60" }
+                    if (finalStatus == "complete") {
+                        val downloads = data.optJSONArray("downloads") ?: JSONArray()
+                        downloadUrl = downloads.optJSONObject(0)?.optString("url").orEmpty()
+                        break
+                    }
+                    if (finalStatus == "error" || finalStatus == "canceled") {
+                        throw IllegalStateException("AI ভিডিও তৈরি হয়নি: " + (data.optJSONObject("error")?.optString("message") ?: finalStatus))
+                    }
+                }
+                if (downloadUrl.isBlank()) throw IllegalStateException("১০ মিনিটের মধ্যে ভিডিও Render শেষ হয়নি। Project ID: " + projectId)
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val fileName = "ChatGPT-Gallery-Story-" + System.currentTimeMillis() + ".mp4"
+                val req = android.app.DownloadManager.Request(Uri.parse(downloadUrl))
+                    .setTitle("ChatGPT Gallery Story")
+                    .setDescription("ALO তৈরি করা " + seconds + " সেকেন্ডের AI ভিডিও")
+                    .setMimeType("video/mp4")
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                dm.enqueue(req)
+                ui.post {
+                    status.text = "✅ AI ভিডিও তৈরি হয়েছে। Downloads ফোল্ডারে ডাউনলোড হচ্ছে: " + fileName
+                    generate.isEnabled = true
+                    toast("AI ভিডিও Render সম্পন্ন! Downloads-এ সেভ হচ্ছে")
+                }
+            } catch (e: Exception) {
+                ui.post {
+                    status.text = "❌ AI ভিডিও তৈরি হয়নি: " + (e.message ?: "অজানা সমস্যা").take(260)
+                    generate.isEnabled = true
+                }
+            }
+        }
+    }
+
     private fun studioView(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(12)) }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1620,6 +1718,16 @@ $logs
             }
         }.apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         root.addView(generate, lp(8))
+        root.addView(btn("🎬 সত্যিকারের AI MP4 ভিডিও তৈরি ও ডাউনলোড", 0xFF256D50.toInt()) {
+            if (mode.selectedItemPosition != 2) {
+                toast("আগে YouTube Gallery Story মোড নির্বাচন করো")
+                return@btn
+            }
+            val idea = prompt.text.toString().trim()
+            if (idea.isBlank()) { toast("আগে ভিডিওর Prompt লিখো"); return@btn }
+            val seconds = when (storyDuration.selectedItemPosition) { 0 -> 10; 1 -> 15; else -> 25 }
+            startMagicHourVideo(idea, seconds, status, generate)
+        }, lp(6))
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
         actions.addView(btn("📋 কপি", CARD) {
             val clip = ClipData.newPlainText("Alo Creator Studio", result.text.toString())
