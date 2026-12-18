@@ -3699,7 +3699,7 @@ class LiveService : Service() {
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var echoCancellationReady = false
     @Volatile private var track: AudioTrack? = null
-    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(24)
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(64)
     @Volatile private var audioWorkerStarted = false
     @Volatile private var run = false
     @Volatile private var ready = false
@@ -3923,7 +3923,7 @@ class LiveService : Service() {
                         liveStoryContinuations = 0
                     } else {
                         liveStoryContinuations += 1
-                        h.postDelayed({ if (run && ready && liveStoryMode) requestStoryContinuation() }, 650)
+                        h.postDelayed({ if (run && ready && liveStoryMode) requestStoryContinuation() }, 120)
                     }
                 }
             }
@@ -4062,26 +4062,26 @@ class LiveService : Service() {
         }
         val generation = pgen
         val durationMs = b.size / 48L
+        startAudioPlaybackWorker()
+        // Keep every fresh audio segment in order. A larger bounded queue absorbs
+        // short network bursts; a brief timed wait applies backpressure instead
+        // of deleting already-received speech and creating audible gaps.
+        val queued = try {
+            audioQueue.offer(generation to b, 120, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!queued) {
+            android.util.Log.w("AloLiveService", "Live audio queue remained full; packet could not be queued")
+            return
+        }
         h.post {
             onSpeechState?.invoke(true)
             speechStop?.let { h.removeCallbacks(it) }
             val idle = Runnable { onSpeechState?.invoke(false) }
             speechStop = idle
             h.postDelayed(idle, (durationMs + 180L).coerceAtLeast(250L))
-        }
-        startAudioPlaybackWorker()
-        // Never block the WebSocket callback: a full queue drops its oldest
-        // stale audio packet so fresh speech stays timely and interruption remains responsive.
-        val packet = generation to b
-        if (!audioQueue.offer(packet)) {
-            val stale = audioQueue.poll()
-            if (stale != null && stale.first == generation) {
-                muteUntil = maxOf(System.currentTimeMillis(), muteUntil - stale.second.size / 48L)
-            }
-            if (!audioQueue.offer(packet)) {
-                android.util.Log.w("AloLiveService", "Dropping live audio packet: playback queue is full")
-                return
-            }
         }
         muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs + 50L
     }
