@@ -248,3 +248,19 @@ class AloStoryEngineTest {
         assertTrue(AloStoryEngine.chunks("বাংলা বাক্য। ".repeat(100), 120).all { it.length <= 120 })
     }
 }
+
+
+class AloYouTubeStoryPlanTest {
+    @Test fun planIsBrandedAndDurationBounded() {
+        val ten = AloYouTubeStoryPlan.instruction("একটি রহস্যময় গল্প", 10)
+        assertTrue(ten.contains("ChatGPT Gallery Story"))
+        assertTrue(ten.contains("ঠিক 10 সেকেন্ড"))
+        assertTrue(ten.contains("কোনো MP4"))
+        assertTrue(AloYouTubeStoryPlan.instruction("গল্প", 25).contains("ঠিক 25 সেকেন্ড"))
+    }
+
+    @Test fun unsupportedDurationIsClamped() {
+        assertTrue(AloYouTubeStoryPlan.instruction("story", 5).contains("ঠিক 10 সেকেন্ড"))
+        assertTrue(AloYouTubeStoryPlan.instruction("story", 90).contains("ঠিক 25 সেকেন্ড"))
+    }
+}

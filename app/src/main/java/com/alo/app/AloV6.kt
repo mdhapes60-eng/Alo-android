@@ -1547,10 +1547,15 @@ $logs
         root.addView(header, lp(4))
         root.addView(tv("অ্যাপ • ওয়েবসাইট • ভিডিও এডিট • সোশ্যাল পোস্ট", 12f, MUT), lp(2))
         val mode = Spinner(this)
-        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "Social Media Caption")
+        val modes = arrayOf("Android App / APK প্রজেক্ট", "Website প্রজেক্ট", "YouTube Gallery Story • AI ভিডিও পরিকল্পনা", "Social Media Caption")
         mode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
         root.addView(tv("কী তৈরি করতে চাও?", 14f, TX, true), lp(12))
         root.addView(mode, lp(2))
+        val storyDuration = Spinner(this)
+        storyDuration.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("১০ সেকেন্ড", "১৫ সেকেন্ড", "২৫ সেকেন্ড"))
+        root.addView(tv("YouTube Story ভিডিওর দৈর্ঘ্য", 12f, MUT), lp(6))
+        root.addView(storyDuration, lp(2))
+        root.addView(tv("চ্যানেল: ChatGPT Gallery Story • ভিডিওর আইডিয়া / Prompt", 11f, MUT), lp(4))
         val prompt = EditText(this).apply {
             hint = "তোমার আইডিয়া বিস্তারিত লিখো…"; setHintTextColor(MUT); setTextColor(TX); textSize = 14f
             minLines = 3; gravity = Gravity.TOP; background = bg(CARD, 14); setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -1582,8 +1587,26 @@ $logs
                 executeProjectRequest(idea, kind)
                 return@btn
             }
+            if (mode.selectedItemPosition == 2) {
+                val seconds = when (storyDuration.selectedItemPosition) { 0 -> 10; 1 -> 15; else -> 25 }
+                val instruction = AloYouTubeStoryPlan.instruction(idea, seconds)
+                val userPrompt = "চ্যানেল: ChatGPT Gallery Story\\nসময়: $seconds সেকেন্ড\\nআইডিয়া: $idea\\nসম্পূর্ণ ভিডিও production package বাংলায় তৈরি করো।"
+                status.text = "⏳ ChatGPT Gallery Story-এর জন্য AI গল্প, দৃশ্য ও ভয়েসওভার পরিকল্পনা তৈরি হচ্ছে…"
+                generate.isEnabled = false
+                thread(name = "alo-youtube-story-plan") {
+                    val answer = try { ask(instruction, listOf(Msg("user", userPrompt, System.currentTimeMillis())), 7000) }
+                        catch (e: Exception) { "ত্রুটি: " + (e.message ?: "AI উত্তর পাওয়া যায়নি") }
+                    ui.post {
+                        result.setText(answer)
+                        status.text = if (answer.startsWith("ত্রুটি:")) "❌ ভিডিও পরিকল্পনা তৈরি হয়নি"
+                            else "✅ স্ক্রিপ্ট ও production plan তৈরি হয়েছে। এটি এখনো MP4 ভিডিও নয়; দৃশ্যের AI generation ও final render আলাদা ধাপ।"
+                        generate.isEnabled = true
+                    }
+                }
+                return@btn
+            }
             val instruction = "তুমি একজন social media strategist। platform অনুযায়ী title, caption, topic ও প্রাসঙ্গিক hashtag তৈরি করো। মিথ্যা দাবি বা অপ্রাসঙ্গিক hashtag দেবে না।"
-            val userPrompt = "প্রজেক্টের ধরন: $selected\nব্যবহারকারীর আইডিয়া: $idea\nবাংলায় পরিষ্কারভাবে উত্তর দাও। প্রয়োজনীয় কোড code block-এ দাও।"
+            val userPrompt = "প্রজেক্টের ধরন: $selected\\nব্যবহারকারীর আইডিয়া: $idea\\nবাংলায় পরিষ্কারভাবে উত্তর দাও। প্রয়োজনীয় কোড code block-এ দাও।"
             status.text = "⏳ সংযুক্ত Groq / Gemini AI দিয়ে তৈরি হচ্ছে…"
             generate.isEnabled = false
             thread {
