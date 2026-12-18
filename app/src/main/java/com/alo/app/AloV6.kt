@@ -2942,8 +2942,6 @@ $details
 
     private var gen = 0
     @Volatile private var track: AudioTrack? = null
-    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(48)
-    @Volatile private var audioWorkerStarted = false
 
     private fun stopSpeak() { gen++; setAvatarTalking(false); try { track?.stop(); track?.release() } catch (e: Exception) {}; track = null; tts.stop() }
 
@@ -3697,7 +3695,9 @@ class LiveService : Service() {
     @Volatile private var ws: WebSocket? = null
     @Volatile private var previousWs: WebSocket? = null
     private var rec: AudioRecord? = null
-    private var track: AudioTrack? = null
+    @Volatile private var track: AudioTrack? = null
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(48)
+    @Volatile private var audioWorkerStarted = false
     @Volatile private var run = false
     @Volatile private var ready = false
     @Volatile private var reconnecting = false
