@@ -1,23 +1,30 @@
 package com.alo.app
 
 import android.content.Context
-import org.json.JSONArray
+import android.util.Base64
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Locale
+import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 /**
- * Firebase email/password identity for Gmail login and owner verification.
- * Conversation history is local-only; this class does not access Firestore or a cloud database.
- * Passwords are never persisted; API keys and refresh tokens use Android Keystore encryption.
+ * Offline ALO account system for private testing.
+ * Owner identity is a fixed app credential; normal accounts are stored locally per device.
+ * There is no Firebase, cloud database, email verification, or account sync in this mode.
  */
 class AloCloudAccount(private val context: Context) {
     companion object {
         const val ADMIN_EMAIL = "mdhapes60@gmail.com"
-        private const val AUTH = "https://identitytoolkit.googleapis.com/v1/accounts"
-        private const val TOKEN = "https://securetoken.googleapis.com/v1/token"
+        private const val ACCOUNTS_KEY = "alo_local_accounts"
+        private const val ITERATIONS = 120_000
+        private const val KEY_BITS = 256
+        // PBKDF2 verifier for the app-only Owner password supplied by the owner.
+        // The plaintext password is deliberately not stored in the source.
+        private const val OWNER_SALT_HEX = "a1c8f29d73e6405bb19e0a7c2d4f8613"
+        private const val OWNER_HASH_HEX = "41fd2ff1f64aa1408cbd6be3757c09ec0dafe8f67e023719d989738e0c192bb0"
     }
 
     data class User(val uid: String, val email: String, val emailVerified: Boolean) {
@@ -25,162 +32,128 @@ class AloCloudAccount(private val context: Context) {
     }
 
     private val prefs = context.getSharedPreferences("alo", Context.MODE_PRIVATE)
-    private fun apiKey() = AloSecrets.get(context, "firebase_api_key")
-    fun isConfigured(): Boolean = apiKey().trim().length >= 20
+
+    // Local-only mode: no Firebase/API-key setup is required.
+    fun isConfigured(): Boolean = true
     fun configure(key: String, projectId: String = "") {
-        require(key.trim().length >= 20) { "Firebase Web API Key সঠিক নয়" }
-        val normalizedProject = projectId.trim()
-        if (normalizedProject.isNotBlank()) {
-            require(normalizedProject.matches(Regex("[a-z0-9][a-z0-9-]{4,28}[a-z0-9]"))) { "Firebase Project ID সঠিক নয়" }
-            val previousProject = prefs.getString("firebase_project_id", "").orEmpty()
-            if (previousProject.isNotBlank() && previousProject != normalizedProject) signOut()
-            prefs.edit().putString("firebase_project_id", normalizedProject).apply()
-        }
-        AloSecrets.put(context, "firebase_api_key", key.trim())
+        throw IllegalStateException("ALO এখন Local Account ব্যবহার করছে; Firebase Setup প্রয়োজন নেই।")
     }
 
     fun currentUser(): User? {
+        if (!prefs.getBoolean("account_local_session", false)) return null
         val uid = prefs.getString("account_uid", "").orEmpty()
         val email = prefs.getString("account_email", "").orEmpty()
-        if (uid.isBlank() || email.isBlank() || AloSecrets.get(context, "firebase_refresh_token").isBlank()) return null
-        return User(uid, email, prefs.getBoolean("account_email_verified", false))
+        if (uid.isBlank() || email.isBlank()) return null
+        val normalized = email.lowercase(Locale.US)
+        if (normalized == ADMIN_EMAIL) {
+            if (!prefs.getBoolean("account_owner_session", false)) return null
+            return User(uid, normalized, true)
+        }
+        val record = loadAccounts().optJSONObject(normalized) ?: return null
+        if (record.optString("uid") != uid) return null
+        return User(uid, normalized, true)
     }
 
     fun isAdmin(): Boolean = currentUser()?.isAdmin == true
 
+    @Synchronized
     fun signUp(emailInput: String, password: String): User {
         val email = validEmail(emailInput)
+        require(!email.equals(ADMIN_EMAIL, true)) { "এই Gmail Owner account-এর জন্য সংরক্ষিত। Login করো।" }
         require(password.length >= 6) { "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে" }
-        val response = postJson("$AUTH:signUp?key=${apiKey()}", JSONObject()
-            .put("email", email).put("password", password).put("returnSecureToken", true))
-        saveSession(response)
-        sendVerification()
-        return currentUser() ?: throw IllegalStateException("নতুন অ্যাকাউন্ট সেভ হয়নি")
-    }
-
-    fun signIn(emailInput: String, password: String): User {
-        val email = validEmail(emailInput)
-        require(password.isNotBlank()) { "পাসওয়ার্ড লিখো" }
-        val response = postJson("$AUTH:signInWithPassword?key=${apiKey()}", JSONObject()
-            .put("email", email).put("password", password).put("returnSecureToken", true))
-        saveSession(response)
-        val verified = refreshVerification()
-        if (!verified) try { sendVerification() } catch (_: Exception) {}
-        return currentUser() ?: throw IllegalStateException("লগইন সেশন তৈরি হয়নি")
-    }
-
-    fun sendVerification() {
-        val token = validIdToken()
-        postJson("$AUTH:sendOobCode?key=${apiKey()}", JSONObject()
-            .put("requestType", "VERIFY_EMAIL").put("idToken", token))
-    }
-
-    fun sendPasswordReset(emailInput: String) {
-        val email = validEmail(emailInput)
-        postJson("$AUTH:sendOobCode?key=${apiKey()}", JSONObject()
-            .put("requestType", "PASSWORD_RESET").put("email", email))
-    }
-
-    fun refreshVerification(): Boolean {
-        val token = validIdToken()
-        val response = postJson("$AUTH:lookup?key=${apiKey()}", JSONObject().put("idToken", token))
-        val users = response.optJSONArray("users") ?: JSONArray()
-        val user = users.optJSONObject(0) ?: throw IllegalStateException("Firebase account পাওয়া যায়নি")
-        val verified = user.optBoolean("emailVerified", false)
-        prefs.edit().putBoolean("account_email_verified", verified).apply()
-        return verified
-    }
-
-    fun signOut() {
-        listOf("firebase_id_token", "firebase_refresh_token").forEach { AloSecrets.put(context, it, "") }
-        prefs.edit().remove("account_uid").remove("account_email").remove("account_email_verified")
-            .remove("account_token_expiry").apply()
-    }
-
-    private fun saveSession(response: JSONObject) {
-        val idToken = response.getString("idToken")
-        val refresh = response.getString("refreshToken")
-        val uid = response.getString("localId")
-        val email = response.optString("email")
-        val expires = response.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
-        AloSecrets.put(context, "firebase_id_token", idToken)
-        AloSecrets.put(context, "firebase_refresh_token", refresh)
-        prefs.edit().putString("account_uid", uid).putString("account_email", email)
-            .putBoolean("account_email_verified", false)
-            .putLong("account_token_expiry", System.currentTimeMillis() + expires * 1000L - 60_000L)
-            .apply()
+        val accounts = loadAccounts()
+        require(!accounts.has(email)) { "এই Gmail দিয়ে account আছে। Login করো।" }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = derive(password, salt)
+        val uid = UUID.randomUUID().toString()
+        accounts.put(email, JSONObject()
+            .put("uid", uid)
+            .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("hash", Base64.encodeToString(hash, Base64.NO_WRAP)))
+        saveAccounts(accounts)
+        saveSession(uid, email, false)
+        return currentUser() ?: throw IllegalStateException("নতুন account সেভ হয়নি")
     }
 
     @Synchronized
-    private fun validIdToken(): String {
-        val current = AloSecrets.get(context, "firebase_id_token")
-        if (current.isNotBlank() && prefs.getLong("account_token_expiry", 0L) > System.currentTimeMillis()) return current
-        val refresh = AloSecrets.get(context, "firebase_refresh_token")
-        if (refresh.isBlank()) throw IllegalStateException("আবার Gmail দিয়ে লগইন করো")
-        val connection = URL("$TOKEN?key=${apiKey()}").openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.connectTimeout = 12000
-        connection.readTimeout = 15000
-        connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        connection.doOutput = true
-        val body = "grant_type=refresh_token&refresh_token=" + enc(refresh)
-        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val code = connection.responseCode
-        val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
-            .bufferedReader().use { it.readText() }
-        connection.disconnect()
-        if (code !in 200..299) throw IllegalStateException(firebaseError(raw))
-        val result = JSONObject(raw)
-        val id = result.getString("id_token")
-        val nextRefresh = result.optString("refresh_token", refresh)
-        val seconds = result.optString("expires_in", "3600").toLongOrNull() ?: 3600L
-        AloSecrets.put(context, "firebase_id_token", id)
-        AloSecrets.put(context, "firebase_refresh_token", nextRefresh)
-        prefs.edit().putLong("account_token_expiry", System.currentTimeMillis() + seconds * 1000L - 60_000L).apply()
-        return id
+    fun signIn(emailInput: String, password: String): User {
+        val email = validEmail(emailInput)
+        require(password.isNotBlank()) { "পাসওয়ার্ড লিখো" }
+        if (email.equals(ADMIN_EMAIL, true)) {
+            val actual = derive(password, hexBytes(OWNER_SALT_HEX))
+            val expected = hexBytes(OWNER_HASH_HEX)
+            require(MessageDigest.isEqual(actual, expected)) { "Gmail অথবা Password সঠিক নয়।" }
+            saveSession("alo-owner", ADMIN_EMAIL, true)
+            return currentUser() ?: throw IllegalStateException("Owner login session তৈরি হয়নি")
+        }
+
+        val record = loadAccounts().optJSONObject(email)
+            ?: throw IllegalStateException("এই Gmail দিয়ে account পাওয়া যায়নি। Create Account করো।")
+        val salt = Base64.decode(record.getString("salt"), Base64.NO_WRAP)
+        val expected = Base64.decode(record.getString("hash"), Base64.NO_WRAP)
+        val actual = derive(password, salt)
+        require(MessageDigest.isEqual(actual, expected)) { "Gmail অথবা Password সঠিক নয়।" }
+        saveSession(record.getString("uid"), email, false)
+        return currentUser() ?: throw IllegalStateException("User login session তৈরি হয়নি")
+    }
+
+    fun signOut() {
+        prefs.edit()
+            .remove("account_uid")
+            .remove("account_email")
+            .remove("account_email_verified")
+            .remove("account_local_session")
+            .remove("account_owner_session")
+            .remove("account_token_expiry")
+            .apply()
+        // Clear obsolete Firebase tokens from older private builds.
+        AloSecrets.put(context, "firebase_id_token", "")
+        AloSecrets.put(context, "firebase_refresh_token", "")
+    }
+
+    // Compatibility helpers for older UI call sites. No email verification is used offline.
+    fun sendVerification() = Unit
+    fun refreshVerification(): Boolean = true
+    fun sendPasswordReset(emailInput: String) {
+        throw IllegalStateException("Offline account-এ Email Password Reset নেই।")
+    }
+
+    private fun saveSession(uid: String, email: String, owner: Boolean) {
+        prefs.edit()
+            .putString("account_uid", uid)
+            .putString("account_email", email)
+            .putBoolean("account_email_verified", true)
+            .putBoolean("account_local_session", true)
+            .putBoolean("account_owner_session", owner)
+            .apply()
+    }
+
+    private fun loadAccounts(): JSONObject {
+        val raw = AloSecrets.get(context, ACCOUNTS_KEY)
+        return try { if (raw.isBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }
+    }
+
+    private fun saveAccounts(accounts: JSONObject) {
+        AloSecrets.put(context, ACCOUNTS_KEY, accounts.toString())
+    }
+
+    private fun derive(password: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     private fun validEmail(value: String): String {
         val email = value.trim().lowercase(Locale.US)
-        require(android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) { "সঠিক Gmail / Email address লিখো" }
+        require(email.endsWith("@gmail.com") && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            "সঠিক Gmail address লিখো"
+        }
         return email
     }
 
-    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
-
-    private fun postJson(url: String, body: JSONObject): JSONObject = request("POST", url, null, body)
-    private fun request(method: String, url: String, token: String?, body: JSONObject?): JSONObject {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.requestMethod = method
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("Accept", "application/json")
-        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-        if (body != null) {
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.doOutput = true
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        }
-        val code = connection.responseCode
-        val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
-            ?.bufferedReader()?.use { it.readText() }.orEmpty()
-        connection.disconnect()
-        if (code !in 200..299) throw IllegalStateException(firebaseError(raw))
-        return if (raw.isBlank()) JSONObject() else JSONObject(raw)
-    }
-
-    private fun firebaseError(raw: String): String {
-        val message = try { JSONObject(raw).getJSONObject("error").optString("message") } catch (_: Exception) { "" }
-        return when {
-            message.contains("EMAIL_EXISTS") -> "এই Email দিয়ে আগে থেকেই অ্যাকাউন্ট আছে। লগইন করো।"
-            message.contains("INVALID_PASSWORD") || message.contains("INVALID_LOGIN_CREDENTIALS") -> "Email অথবা Password সঠিক নয়।"
-            message.contains("EMAIL_NOT_FOUND") -> "এই Email দিয়ে অ্যাকাউন্ট পাওয়া যায়নি।"
-            message.contains("WEAK_PASSWORD") -> "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"
-            message.contains("INVALID_EMAIL") -> "Email address সঠিক নয়।"
-            message.contains("API_KEY") -> "Firebase Web API Key সঠিক নয়।"
-            message.contains("OPERATION_NOT_ALLOWED") -> "Firebase Console-এ Email/Password sign-in চালু করো।"
-            message.isNotBlank() -> message
-            else -> "Cloud Account request ব্যর্থ হয়েছে। ইন্টারনেট ও Firebase Setup পরীক্ষা করো।"
-        }
-    }
+    private fun hexBytes(value: String): ByteArray =
+        value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
