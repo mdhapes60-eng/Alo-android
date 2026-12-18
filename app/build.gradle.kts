@@ -2,8 +2,21 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
   namespace = "com.alo.app"
   compileSdk = 34
-  defaultConfig { applicationId = "com.alo.app"; minSdk = 24; targetSdk = 34; versionCode = 1; versionName = "1.0" }
+  defaultConfig { applicationId = "com.alo.app"; minSdk = 24; targetSdk = 34; versionCode = 9; versionName = "9.0.0" }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = "17" }
+  buildTypes {
+    getByName("release") {
+      isMinifyEnabled = false
+      // CI restores a stable cached debug keystore for repeat private-testing builds.
+      // This certificate is not intended for Play Store production releases.
+      signingConfig = signingConfigs.getByName("debug")
+    }
+  }
 }
-dependencies { implementation("com.squareup.okhttp3:okhttp:4.12.0") }
+dependencies {
+  implementation("com.squareup.okhttp3:okhttp:4.12.0")
+  implementation("androidx.media3:media3-transformer:1.4.1")
+  implementation("androidx.media3:media3-effect:1.4.1")
+  testImplementation("junit:junit:4.13.2")
+}
