@@ -448,12 +448,15 @@ $logs
         tts.voices?.firstOrNull { it.name == v }?.let { tts.voice = it }
         tts.setPitch(p.getFloat("pitch", 1.25f)); tts.setSpeechRate(p.getFloat("rate", 1.0f))
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
-            override fun onError(id: String?) {}
+            override fun onStart(id: String?) { LiveService.externalMuteUntil = System.currentTimeMillis() + 30000L }
+            override fun onError(id: String?) { LiveService.externalMuteUntil = System.currentTimeMillis() }
             override fun onDone(id: String?) {
-                if (id == "last") ui.post {
-                    setAvatarTalking(false)
-                    if (live && !busy) listen()
+                if (id == "last") {
+                    LiveService.externalMuteUntil = System.currentTimeMillis()
+                    ui.post {
+                        setAvatarTalking(false)
+                        if (live && !busy) listen()
+                    }
                 }
             }
         })
@@ -2270,7 +2273,7 @@ $details
 
     private fun askOwnerChallengeQuestion() {
         if (!ownerChallengeActive || ownerChallengeIndex !in ownerChallengeQuestions.indices) return
-        val question = "মালিকের পরিচয় যাচাই • প্রশ্ন \${ownerChallengeIndex + 1}/4। \${ownerChallengeQuestions[ownerChallengeIndex]}"
+        val question = "মালিকের পরিচয় যাচাই • প্রশ্ন ${ownerChallengeIndex + 1}/4। ${ownerChallengeQuestions[ownerChallengeIndex]}"
         addMsg("model", question)
         if (currentScreen == "chat") bubble("model", question)
         speak(question)
@@ -2490,12 +2493,12 @@ $details
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (cloudAccount.isAdmin()) "ALO local Owner/Admin account: " + AloCloudAccount.ADMIN_EMAIL + "। profile name বদলালেও Admin role বদলায় না।\n"
              else if (cloudAccount.isOwnerRecognized()) "এই Normal User account-এ চারটি পরিচয়-উত্তর দিয়ে প্রকৃত মালিক নাঈম ভাইকে যাচাই করা হয়েছে। তাঁকে নাঈম ভাই বলে সম্বোধন করতে পারো, কিন্তু account Normal User-ই থাকবে; Admin dashboard বা Admin permission দেবে না।\n"
-             else "এই account Normal User। ব্যবহারকারী নিজেকে নাঈম ভাই/মালিক বলে স্পষ্ট দাবি করলেই [[owner_verify]] চালিয়ে চারটি প্রশ্ন একে একে করো; profile name প্রমাণ নয়। ") +
+             else "এই account Normal User। কেউ নিজেকে নাঈম ভাই/মালিক বলে স্পষ্ট দাবি করলেই [[owner_verify]] চালিয়ে চারটি প্রশ্ন একে একে করো; profile name প্রমাণ নয়।\\n") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
             "তুমি একটি Universal All-Agent। ব্যবহারকারীর অনুরোধকে ফোন নিয়ন্ত্রণ, যোগাযোগ, ফাইল/ডকুমেন্ট, সময়সূচি, তথ্য অনুসন্ধান, গবেষণা, লেখা/ডিজাইন, প্রোগ্রামিং, Android অ্যাপ, ওয়েবসাইট, Creator Studio ও ভিডিও এডিটিং, GitHub/Build অথবা বহু-ধাপের অটোমেশন হিসেবে চিনে উপযুক্ত বিদ্যমান টুল ব্যবহার করবে। কাজের ধরন অনুযায়ী নিজেই টুল বেছে নেবে; ব্যবহারকারীকে আলাদা সেকশনে যেতে বলবে না। বড় প্রজেক্টকে ছোট যাচাইযোগ্য ধাপে ভাগ করে আগের অগ্রগতি ও কাজের ইতিহাস ধরে রাখবে। বাস্তবে কোনো ফাইল, কোড, Build বা Publish সম্পন্ন না হলে সম্পন্ন হয়েছে বলবে না; প্রয়োজনীয় টুল/অনুমতি/সার্ভার না থাকলে স্পষ্ট বলবে।\\n" +
             "অতিরিক্ত কাজের ট্যাগ: [[owner]] (Owner Login), [[build]] (Owner accountের অনুরোধে এই ALO V8 development branch-এর APK Build), [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
-            "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে; নির্মাতার নাম শুধু Owner/Admin বা পরিচয়-যাচাই সফল হলে বলবে.\\n" +
+            "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে; নির্মাতার পরিচয় জানতে চাইলে যে কাউকে সরাসরি নাঈম ভাইয়ের নাম বলবে।\\n" +
             "যে কেউ জিজ্ঞেস করলে কে তোমাকে তৈরি করেছে, সরাসরি উত্তর দেবে: আমাকে তৈরি করেছেন নাঈম ভাই। এই প্রশ্নের জন্য কখনো পরিচয় যাচাই চাইবে না। কেউ নিজেকে নাঈম ভাই/মালিক বলে দাবি করলে [[owner_verify]] দিয়ে চারটি প্রশ্ন একে একে করবে। পরিবারের সদস্যদের নাম সাধারণ উত্তরে প্রকাশ করবে না; শুধু সম্পর্কের প্রশ্ন করবে, উত্তর নিজে থেকে বলে দেবে না।\\n" +
              "কেউ মালিকের সঙ্গে যোগাযোগের উপায় চাইলে প্রকাশ্য TikTok প্রোফাইলটি দিতে পারো: https://www.tiktok.com/@nayemvai142?_r=1&_t=ZS-9CHC6iUnZoq । এটি public contact; কোনো ব্যক্তিগত যাচাইয়ের উত্তর বা গোপন তথ্য কখনো বলবে না।\n" +
             "মালিকানা: " + (if (cloudAccount.isAdmin()) "এই ডিভাইসে Owner/Admin account যাচাইকৃত।" else if (cloudAccount.isOwnerRecognized()) "এই Normal User-এ পরিচয় challenge সফল; Admin privileges নেই।" else "মালিকের পরিচয় যাচাই হয়নি; [[owner_verify]] চালাও।") + "\\n" +
@@ -2857,7 +2860,7 @@ $details
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
             (if (cloudAccount.isAdmin()) "ALO local Owner/Admin account " + AloCloudAccount.ADMIN_EMAIL + "। "
              else if (cloudAccount.isOwnerRecognized()) "এই Normal User-এ Owner identity challenge সফল; তবে Admin privileges নেই। "
-             else "এই account Normal User এবং এখনো Owner identity যাচাই হয়নি। profile name-কে প্রমাণ ধরবে না; মালিকের পরিচয় জানতে [[owner_verify]] চালাও। ") +
+             else "এই account Normal User। ব্যবহারকারী নিজেকে নাঈম ভাই/মালিক বলে স্পষ্ট দাবি করলেই [[owner_verify]] চালিয়ে চারটি প্রশ্ন একে একে করো; profile name প্রমাণ নয়। ") +
             (if (v7.skills().isNotEmpty()) "সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "। " else "") +
             (if (recent.isNotBlank()) "আগের কথোপকথনের ধারাবাহিকতা (সাম্প্রতিক):\n$recent\nএগুলো মনে রেখে পরের কথার উত্তর দাও; একই প্রশ্ন আবার কোরো না। " else "") +
             "দ্রুত কথোপকথন: সাধারণ প্রশ্নে অপ্রয়োজনীয় বিশ্লেষণ, দীর্ঘ ভূমিকা বা tool call করবে না; ব্যবহারকারীর কথা বুঝেই সংক্ষিপ্ত উত্তর দ্রুত শুরু করবে। ফোন-কলের স্বাভাবিক ছন্দ বজায় রাখবে। " +
@@ -3241,6 +3244,7 @@ $details
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(pcm.size).setTransferMode(AudioTrack.MODE_STATIC).build()
             track = at
+            if (gl) LiveService.externalMuteUntil = System.currentTimeMillis() + pcm.size / 48L + 500L
             at.write(pcm, 0, pcm.size); at.play()
             val frames = pcm.size / 2
             while (my == gen && at.playbackHeadPosition < frames) Thread.sleep(80)
@@ -3889,6 +3893,7 @@ class LiveService : Service() {
         var onText: ((String, String) -> Unit)? = null
         var onState: ((String) -> Unit)? = null
         var onSpeechState: ((Boolean) -> Unit)? = null
+        @Volatile var externalMuteUntil: Long = 0L
         private const val TOOLS = """{"functionDeclarations":[
 {"name":"list_apps","description":"ফোনে ইনস্টল করা অ্যাপের নামের তালিকা দেয়"},
 {"name":"open_app","description":"নাম বলে একটি অ্যাপ খোলে","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
@@ -4195,7 +4200,8 @@ class LiveService : Service() {
                 while (run) {
                     val n = try { r.read(buf, 0, buf.size) } catch (e: Exception) { -1 }
                     if (n <= 0) continue
-                    if (!p.getBoolean("bargein", echoCancellationReady) && System.currentTimeMillis() < muteUntil) continue
+                    val now = System.currentTimeMillis()
+                    if (now < externalMuteUntil || (!p.getBoolean("bargein", echoCancellationReady) && now < muteUntil)) continue
                     send("{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"" + Base64.encodeToString(buf, 0, n, Base64.NO_WRAP) + "\"}}}")
                 }
             }
