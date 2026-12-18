@@ -3639,7 +3639,8 @@ $currentFiles
                             openWorkStudio(request, "ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
                         } else if (route.domain == "video") {
-                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)\n                            else openCreatorVideoFromVoice(request)
+                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)
+                            else openCreatorVideoFromVoice(request)
                         } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
@@ -3656,7 +3657,8 @@ $currentFiles
                             openWorkStudio(request, "All-Agent ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
                         } else if (route.domain == "video") {
-                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)\n                            else openCreatorVideoFromVoice(request)
+                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)
+                            else openCreatorVideoFromVoice(request)
                         } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
