@@ -2254,35 +2254,73 @@ $details
         )
     }
 
+    private fun isCreatorQuestion(text: String): Boolean {
+        return Regex(
+            "((কে\\s*(তোমাকে|তোমার)|(তোমাকে|তোমার)\\s*কে)\\s*(তৈরি|বানিয়েছে|বানিয়েছে|সৃষ্টি)|(কে\\s*(তোমার|তোমাকে)\\s*(প্রকৃত\\s*)?(মালিক|নির্মাতা))|who\\s+(made|created)\\s+you|who\\s+is\\s+your\\s+(creator|maker|owner))",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(text)
+    }
+
+    private fun isOwnerClaim(text: String): Boolean {
+        return Regex(
+            "(আমি\\s*(?:ই\\s*)?(?:নাঈম|নাইম)(?:\\s*ভাই)?|আমি\\s*(?:তোমার\\s*)?(?:মালিক|নির্মাতা|creator|owner)|আমি(?:ই)?\\s*তোমাকে\\s*(?:তৈরি|বানিয়েছি|বানিয়েছি)|i\\s*am\\s*(?:the\\s*)?(?:owner|creator)|i['’]m\\s*(?:the\\s*)?(?:owner|creator)|this\\s+is\\s+nayeem)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(text)
+    }
+
+    private fun askOwnerChallengeQuestion() {
+        if (!ownerChallengeActive || ownerChallengeIndex !in ownerChallengeQuestions.indices) return
+        val question = "মালিকের পরিচয় যাচাই • প্রশ্ন \${ownerChallengeIndex + 1}/4। \${ownerChallengeQuestions[ownerChallengeIndex]}"
+        addMsg("model", question)
+        if (currentScreen == "chat") bubble("model", question)
+        speak(question)
+    }
+
+    private fun acceptOwnerChallengeAnswer(raw: String): Boolean {
+        if (!ownerChallengeActive) return false
+        val answer = raw.trim()
+        if (answer.isBlank()) return true
+        addMsg("user", answer)
+        if (currentScreen == "chat") bubble("user", answer)
+        ownerChallengeAnswers.add(answer)
+        if (ownerChallengeIndex < ownerChallengeQuestions.lastIndex) {
+            ownerChallengeIndex++
+            askOwnerChallengeQuestion()
+        } else {
+            ownerChallengeActive = false
+            val verified = cloudAccount.verifyOwnerAnswers(ownerChallengeAnswers.toList())
+            ownerChallengeAnswers.clear()
+            ownerChallengeIndex = 0
+            val reply = if (verified) {
+                "পরিচয় যাচাই সফল। এখন থেকে তোমাকে কথোপকথনে নাঈম ভাই বলে চিনব। তবে তোমার account Normal User-ই থাকবে; Admin সুবিধা পাওয়া যাবে না। 💜"
+            } else {
+                "উত্তরগুলো মেলেনি। মালিকের পরিচয় যাচাই হয়নি; এই account-এ সাধারণ User সুবিধাই থাকবে।"
+            }
+            addMsg("model", reply)
+            if (currentScreen == "chat") bubble("model", reply)
+            speak(reply)
+        }
+        saveChat()
+        return true
+    }
+
     private fun requestOwnerVerification() {
         if (cloudAccount.isAdmin() || cloudAccount.isOwnerRecognized()) {
-            toast("মালিকের পরিচয় আগে থেকেই যাচাই করা আছে"); return
+            val reply = "তোমার পরিচয় আগেই যাচাই করা আছে, নাঈম ভাই। তবে এই User account-এ Admin অনুমতি নেই।"
+            addMsg("model", reply)
+            if (currentScreen == "chat") bubble("model", reply)
+            speak(reply)
+            return
         }
-        val questions = listOf("নাঈম ভাইয়ের বাবার নাম কী?","নাঈম ভাইয়ের মায়ের নাম কী?","নাঈম ভাইয়ের ছোট বোনের নাম কী?","নাঈম ভাইয়ের কাছের মানুষের নাম কী?")
-        val answers = mutableListOf<String>()
-        fun askAt(index: Int) {
-            val field = EditText(this).apply { hint="উত্তর লিখো"; setSingleLine(); setTextColor(TX); setHintTextColor(MUT) }
-            AlertDialog.Builder(this).setTitle("মালিকের পরিচয় যাচাই • ${index+1}/4").setMessage(questions[index]).setView(field)
-                .setPositiveButton("পরবর্তী") { _, _ ->
-                    val answer=field.text.toString().trim()
-                    if(answer.isBlank()) { toast("উত্তর লিখতে হবে"); requestOwnerVerification() }
-                    else {
-                        answers.add(answer)
-                        if(index<questions.lastIndex) askAt(index+1)
-                        else {
-                            val ok=cloudAccount.verifyOwnerAnswers(answers)
-                            val msg=if(ok) "পরিচয় যাচাই সফল। ALO তোমাকে নাঈম ভাই হিসেবে চিনবে। তবে account Normal User-ই থাকবে; Admin সুবিধার জন্য Owner Gmail দিয়ে লগইন করতে হবে। 💜"
-                                else "উত্তর মেলেনি। Owner পরিচয় যাচাই হয়নি।"
-                            AlertDialog.Builder(this).setTitle(if(ok) "যাচাই সফল" else "যাচাই ব্যর্থ").setMessage(msg).setPositiveButton("ঠিক আছে",null).show()
-                            if(ok) {
-                                val reply="তোমার পরিচয় যাচাই হয়েছে, নাঈম ভাই। 💜"
-                                addMsg("model",reply); if(currentScreen=="chat") bubble("model",reply); speak(reply)
-                            }
-                        }
-                    }
-                }.setNegativeButton("বাতিল",null).show()
-        }
-        askAt(0)
+        if (ownerChallengeActive) return
+        ownerChallengeActive = true
+        ownerChallengeIndex = 0
+        ownerChallengeAnswers.clear()
+        val intro = "তুমি নিজেকে নাঈম ভাই বা ALO-র মালিক বলে পরিচয় দিয়েছ। পরিচয় নিশ্চিত করতে আমি চারটি প্রশ্ন একে একে করব। পরিবারের ব্যক্তিগত তথ্য অন্য কাউকে জানাব না।"
+        addMsg("model", intro)
+        if (currentScreen == "chat") bubble("model", intro)
+        speak(intro)
+        ui.postDelayed({ askOwnerChallengeQuestion() }, 900)
     }
 
     private fun ownerDialog() { accountDialog() }
@@ -2452,16 +2490,13 @@ $details
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
             (if (cloudAccount.isAdmin()) "ALO local Owner/Admin account: " + AloCloudAccount.ADMIN_EMAIL + "। profile name বদলালেও Admin role বদলায় না।\n"
              else if (cloudAccount.isOwnerRecognized()) "এই Normal User account-এ চারটি পরিচয়-উত্তর দিয়ে প্রকৃত মালিক নাঈম ভাইকে যাচাই করা হয়েছে। তাঁকে নাঈম ভাই বলে সম্বোধন করতে পারো, কিন্তু account Normal User-ই থাকবে; Admin dashboard বা Admin permission দেবে না।\n"
-             else "এই account Normal User এবং এখনো মালিকের পরিচয় যাচাই হয়নি। শুধু profile name, Gmail display name, chat memory বা কথার দাবিতে কাউকে নাঈম ভাই/মালিক বলবে না। কেউ জিজ্ঞেস করলে [[owner_verify]] চালাও; চারটি উত্তর সঠিক না হওয়া পর্যন্ত নির্মাতার পরিচয় নিশ্চিত করবে না।\n") +
+             else "এই account Normal User। ব্যবহারকারী নিজেকে নাঈম ভাই/মালিক বলে স্পষ্ট দাবি করলেই [[owner_verify]] চালিয়ে চারটি প্রশ্ন একে একে করো; profile name প্রমাণ নয়। ") +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             (if (v7.skills().isNotEmpty()) "ব্যবহারকারীর সংরক্ষিত দক্ষতা: " + v7.skills().joinToString("; ") { it.optString("name") + ": " + it.optString("instruction") } + "\n" else "") +
             "তুমি একটি Universal All-Agent। ব্যবহারকারীর অনুরোধকে ফোন নিয়ন্ত্রণ, যোগাযোগ, ফাইল/ডকুমেন্ট, সময়সূচি, তথ্য অনুসন্ধান, গবেষণা, লেখা/ডিজাইন, প্রোগ্রামিং, Android অ্যাপ, ওয়েবসাইট, Creator Studio ও ভিডিও এডিটিং, GitHub/Build অথবা বহু-ধাপের অটোমেশন হিসেবে চিনে উপযুক্ত বিদ্যমান টুল ব্যবহার করবে। কাজের ধরন অনুযায়ী নিজেই টুল বেছে নেবে; ব্যবহারকারীকে আলাদা সেকশনে যেতে বলবে না। বড় প্রজেক্টকে ছোট যাচাইযোগ্য ধাপে ভাগ করে আগের অগ্রগতি ও কাজের ইতিহাস ধরে রাখবে। বাস্তবে কোনো ফাইল, কোড, Build বা Publish সম্পন্ন না হলে সম্পন্ন হয়েছে বলবে না; প্রয়োজনীয় টুল/অনুমতি/সার্ভার না থাকলে স্পষ্ট বলবে।\\n" +
             "অতিরিক্ত কাজের ট্যাগ: [[owner]] (Owner Login), [[build]] (Owner accountের অনুরোধে এই ALO V8 development branch-এর APK Build), [[apps]] (অ্যাপ তালিকা), [[files]] (ফাইল পিকার), [[device]] (ডিভাইস অবস্থা), [[report]] (কাজের রিপোর্ট), [[undo]] (শেষ সমর্থিত কাজ ফিরিয়ে নাও), [[routine]] (রুটিন তৈরি), [[skill]] (দক্ষতা তৈরি), [[repair]] (সেটআপ পরীক্ষা ও সমস্যা ঠিক করার সহায়তা)।\n" +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে; নির্মাতার নাম শুধু Owner/Admin বা পরিচয়-যাচাই সফল হলে বলবে.\\n" +
-            (if (cloudAccount.isAdmin() || cloudAccount.isOwnerRecognized())
-                "যাচাইকৃত Owner জিজ্ঞেস করলে বলবে: তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\\n"
-             else
-                "কে তোমাকে তৈরি করেছেন বা প্রকৃত মালিক কে জিজ্ঞেস করলে [[owner_verify]] দিয়ে পরিচয় যাচাই শুরু করবে; profile name কখনো প্রমাণ নয়।\\n") +
+            "যে কেউ জিজ্ঞেস করলে কে তোমাকে তৈরি করেছে, সরাসরি উত্তর দেবে: আমাকে তৈরি করেছেন নাঈম ভাই। এই প্রশ্নের জন্য কখনো পরিচয় যাচাই চাইবে না। কেউ নিজেকে নাঈম ভাই/মালিক বলে দাবি করলে [[owner_verify]] দিয়ে চারটি প্রশ্ন একে একে করবে। পরিবারের সদস্যদের নাম সাধারণ উত্তরে প্রকাশ করবে না; শুধু সম্পর্কের প্রশ্ন করবে, উত্তর নিজে থেকে বলে দেবে না।\\n" +
              "কেউ মালিকের সঙ্গে যোগাযোগের উপায় চাইলে প্রকাশ্য TikTok প্রোফাইলটি দিতে পারো: https://www.tiktok.com/@nayemvai142?_r=1&_t=ZS-9CHC6iUnZoq । এটি public contact; কোনো ব্যক্তিগত যাচাইয়ের উত্তর বা গোপন তথ্য কখনো বলবে না।\n" +
             "মালিকানা: " + (if (cloudAccount.isAdmin()) "এই ডিভাইসে Owner/Admin account যাচাইকৃত।" else if (cloudAccount.isOwnerRecognized()) "এই Normal User-এ পরিচয় challenge সফল; Admin privileges নেই।" else "মালিকের পরিচয় যাচাই হয়নি; [[owner_verify]] চালাও।") + "\\n" +
             "ব্যবহারকারী বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] ট্যাগ দাও; অন্য প্রজেক্টের APK-কে ভুল করে ALO APK Build বলবে না। " +
@@ -2691,13 +2726,14 @@ $details
     private fun send(text: String) {
         val t = text.trim(); if (t.isEmpty() || busy) return
         if (cloudAccount.currentUser() == null) { show("auth"); toast("আগে Login অথবা User Account তৈরি করো"); return }
-        if (Regex("((কে\\s*(তোমাকে|তোমার)|(তোমাকে|তোমার)\\s*কে)\\s*(তৈরি|বানিয়েছে|বানিয়েছে|সৃষ্টি)|(কে\\s*(তোমার|তোমাকে)\\s*(প্রকৃত\\s*)?মালিক)", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
-            if (cloudAccount.isAdmin() || cloudAccount.isOwnerRecognized()) {
-                val reply = "আমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। 💜"
-                addMsg("user", t); bubble("user", t); addMsg("model", reply); bubble("model", reply); speak(reply)
-            } else {
-                addMsg("user", t); bubble("user", t); requestOwnerVerification()
-            }
+        if (ownerChallengeActive) { acceptOwnerChallengeAnswer(t); return }
+        if (isCreatorQuestion(t)) {
+            val reply = "আমাকে তৈরি করেছেন নাঈম ভাই। 💜"
+            addMsg("user", t); bubble("user", t); addMsg("model", reply); bubble("model", reply); speak(reply)
+            return
+        }
+        if (isOwnerClaim(t)) {
+            addMsg("user", t); bubble("user", t); requestOwnerVerification()
             return
         }
         busy = true; input?.setText("")
@@ -2801,6 +2837,15 @@ $details
     private var gl = false
     private var voiceOk = false
     private var pendingVoiceApproval: ((Boolean) -> Unit)? = null
+    private var ownerChallengeActive = false
+    private var ownerChallengeIndex = 0
+    private val ownerChallengeAnswers = mutableListOf<String>()
+    private val ownerChallengeQuestions = listOf(
+        "নাঈম ভাইয়ের বাবার নাম কী?",
+        "নাঈম ভাইয়ের মায়ের নাম কী?",
+        "নাঈম ভাইয়ের ছোট বোনের নাম কী?",
+        "নাঈম ভাইয়ের কাছের মানুষের নাম কী?"
+    )
 
     private fun liveSys(): String {
         val name = p.getString("name", "") ?: ""
@@ -2819,9 +2864,7 @@ $details
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: সাধারণ আলাপে সংক্ষিপ্ত ও স্বাভাবিক, কিন্তু ব্যবহারকারী গল্প চাইলে কখনো সংক্ষেপ করবে না। গল্পের অনুরোধে প্রায় ১০ মিনিটের সম্পূর্ণ কাহিনি বলবে, যথাসম্ভব ২০০০–৩০০০ টোকেনের সমপরিমাণ দীর্ঘ বর্ণনা দেবে, মাঝপথে থামবে না, বারবার প্রশ্ন করবে না বা অনুমতি চাইবে না। ভূতের গল্পে নিচু ফিসফিসে স্বর, ধীর গতি ও suspenseful বিরতি; রাক্ষস/দানবের সংলাপে গভীর, ভারী ও কর্কশ কণ্ঠের অভিনয় করবে। চরিত্র ও আবেগ অনুযায়ী কণ্ঠের গতি, জোর ও ভঙ্গি বদলাবে। অশ্লীল কিছু বলবে না। " +
             "যাচাইকৃত মালিক বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] অ্যাকশন দাও; অন্য প্রজেক্টের APK-কে ALO APK Build বলে চালাবে না। " +
             "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, Creator Studio ও ভিডিও এডিটিং, Text-to-Video, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। ব্যবহারকারী \"Studio/স্টুডিও/স্টাডি খোলো\" বললে অবশ্যই phone_do tool call করে tag [[studio]] পাঠাবে; শুধু মুখে খুলেছি বলবে না, tool call না হলে খোলা হয়েছে দাবি করবে না। ব্যবহারকারী নতুন ভিডিও বানাতে বললে এটিকে ভিডিও এডিট নয়, Text-to-Video হিসেবে বুঝে কোনো Gallery clip ছাড়াই [[video:10|সম্পূর্ণ গল্পের আইডিয়া]], [[video:15|সম্পূর্ণ গল্পের আইডিয়া]] বা [[video:25|সম্পূর্ণ গল্পের আইডিয়া]] tool call করো; দৈর্ঘ্য না বললে ১৫ সেকেন্ড বেছে নাও। Magic Hour key বা credit না থাকলে স্পষ্টভাবে জানাবে; তৈরি শুরু না হলে সফল বলবে না। বিদ্যমান ভিডিও কাটাছেঁড়া/Trim চাইলে [[agent:অনুরোধ|সম্পূর্ণ brief]] দিয়ে পুরোনো Video Edit workflow চালাবে। অ্যাপ/ওয়েবসাইট/কোডিংয়ের নির্দেশ পেলে শুধু 'করব' বলবে না—সঙ্গে সঙ্গে [[agent:অনুরোধ|সম্পূর্ণ brief]] অ্যাকশন দিয়ে উপযুক্ত Studio খুলবে। সেখানে প্রকৃত কাজের অবস্থা জানাবে; কোড, build বা test বাস্তবে না হলে সম্পন্ন বলবে না। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
-            (if (cloudAccount.isAdmin() || cloudAccount.isOwnerRecognized())
-                "যাচাইকৃত Owner জিজ্ঞেস করলে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। "
-             else "কে তোমাকে তৈরি করেছে বা প্রকৃত মালিক কে জিজ্ঞেস করলে [[owner_verify]] দাও; profile name-কে প্রমাণ ধরবে না। ") +
+            "যে কেউ জিজ্ঞেস করলে কে তোমাকে তৈরি করেছে, কোনো যাচাই ছাড়াই সরাসরি বলবে: আমাকে তৈরি করেছেন নাঈম ভাই। এই প্রশ্নে [[owner_verify]] দেবে না। ব্যবহারকারী নিজেকে নাঈম ভাই/মালিক বলে দাবি করলেই [[owner_verify]] tool call করবে; অ্যাপ তখন কথোপকথনে চারটি প্রশ্ন একে একে করবে। পরিবারের কারও নাম সাধারণ উত্তরে বলবে না; পরিচয় যাচাইয়ের প্রশ্নের উত্তর ব্যবহারকারীকেই দিতে হবে। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "বর্তমান App/Game project-এর APK চাইলে [[project_build]] দাও; বর্তমান Website অনলাইনে প্রকাশ চাইলে [[publish]] দাও। ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
             "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। ফোন নিজে নিশ্চিতকরণ চাইলে ব্যবহারকারীর স্পষ্ট হ্যাঁ/না না শোনা পর্যন্ত অপেক্ষা করো। ভিডিও YouTube-এ পাঠাতে [[ytupload]] ব্যবহার করো; এটি শুধু YouTube শেয়ার স্ক্রিন খোলে, চূড়ান্ত Publish ব্যবহারকারী করবেন। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
@@ -2838,6 +2881,10 @@ $details
         } }
         LiveService.onSpeechState = { speaking -> ui.post { setAvatarTalking(speaking) } }
         LiveService.onText = { r, t -> ui.post {
+            if (r == "user" && ownerChallengeActive) {
+                acceptOwnerChallengeAnswer(t)
+                return@post
+            }
             if (r == "user" && pendingVoiceApproval != null) {
                 val answer = t.trim().lowercase()
                 val yes = Regex("^(হ্যাঁ|হ্যা|জি|জ্বি|ঠিক আছে|করো|অনুমতি দিলাম|yes|yeah|ok|okay)(?:\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(answer)
