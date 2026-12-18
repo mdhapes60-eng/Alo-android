@@ -3696,7 +3696,7 @@ class LiveService : Service() {
     @Volatile private var previousWs: WebSocket? = null
     private var rec: AudioRecord? = null
     @Volatile private var track: AudioTrack? = null
-    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(48)
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(12)
     @Volatile private var audioWorkerStarted = false
     @Volatile private var run = false
     @Volatile private var ready = false
@@ -3755,27 +3755,13 @@ class LiveService : Service() {
     }
 
     private fun pickModel(key: String, p: SharedPreferences): String {
-        var list = p.getString("liveModels", null)
-        if (list == null) {
-            try {
-                val c = URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$key").openConnection() as HttpURLConnection
-                c.connectTimeout = 5000; c.readTimeout = 10000
-                val arr = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("models")
-                val names = ArrayList<String>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i); val m = o.optJSONArray("supportedGenerationMethods"); var ok = false
-                    if (m != null) for (j in 0 until m.length()) if (m.getString(j) == "bidiGenerateContent") ok = true
-                    if (ok) names.add(o.getString("name"))
-                }
-                names.sortWith(compareByDescending<String> { it.contains("native-audio", true) }.thenByDescending { it.contains("flash", true) })
-                list = names.joinToString(",")
-                p.edit().putString("liveModels", list).apply()
-            } catch (e: Exception) { list = "" }
-        }
-        val l = (list ?: "").split(",").filter { it.isNotBlank() }
+        // Never delay the first live connection with a blocking model-catalog HTTP request.
+        // Reuse a previously discovered model list; otherwise use the existing safe fallback.
+        val list = p.getString("liveModels", "").orEmpty()
+        val models = list.split(",").filter { it.isNotBlank() }
             .sortedWith(compareByDescending<String> { it.contains("native-audio", true) }.thenByDescending { it.contains("flash", true) })
-        if (l.isEmpty()) return "models/gemini-2.0-flash-live-001"
-        return l[p.getInt("liveIdx", 0).coerceAtLeast(0) % l.size]
+        if (models.isEmpty()) return "models/gemini-2.0-flash-live-001"
+        return models[p.getInt("liveIdx", 0).coerceAtLeast(0) % models.size]
     }
 
     private fun setup(model: String, p: SharedPreferences, handle: String?): JSONObject {
@@ -3901,6 +3887,7 @@ class LiveService : Service() {
                 liveStoryMode = false; liveStoryContinuations = 0
                 pgen++
                 audioQueue.clear()
+                muteUntil = System.currentTimeMillis()
                 h.post { onSpeechState?.invoke(false) }
                 try { track?.pause(); track?.flush(); track?.play() } catch (e: Exception) {}
             }
@@ -4060,14 +4047,20 @@ class LiveService : Service() {
             h.postDelayed(idle, (durationMs + 180L).coerceAtLeast(250L))
         }
         startAudioPlaybackWorker()
-        try {
-            // A bounded queue prevents an unbounded executor backlog from delaying
-            // speech by seconds. Blocking here applies backpressure instead of
-            // silently dropping audio packets.
-            audioQueue.put(generation to b)
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
+        // Never block the WebSocket callback: a full queue drops its oldest
+        // stale audio packet so fresh speech stays timely and interruption remains responsive.
+        val packet = generation to b
+        if (!audioQueue.offer(packet)) {
+            val stale = audioQueue.poll()
+            if (stale != null && stale.first == generation) {
+                muteUntil = maxOf(System.currentTimeMillis(), muteUntil - stale.second.size / 48L)
+            }
+            if (!audioQueue.offer(packet)) {
+                android.util.Log.w("AloLiveService", "Dropping live audio packet: playback queue is full")
+                return
+            }
         }
+        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs + 50L
     }
 
     private fun startScreen(rc: Int, data: Intent?) {
