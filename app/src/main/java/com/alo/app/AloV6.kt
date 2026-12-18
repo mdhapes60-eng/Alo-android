@@ -4061,7 +4061,7 @@ class LiveService : Service() {
             }
         }
         val generation = pgen
-        val durationMs = b.size / 48L
+        val durationMs = (b.size + 47L) / 48L
         startAudioPlaybackWorker()
         // Keep every fresh audio segment in order. A larger bounded queue absorbs
         // short network bursts; a brief timed wait applies backpressure instead
@@ -4083,7 +4083,9 @@ class LiveService : Service() {
             speechStop = idle
             h.postDelayed(idle, (durationMs + 180L).coerceAtLeast(250L))
         }
-        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs + 50L
+        // Do not add a fixed delay for every packet: small packets would accumulate
+        // extra mute time and make interruption feel increasingly unresponsive.
+        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs
     }
 
     private fun startScreen(rc: Int, data: Intent?) {
