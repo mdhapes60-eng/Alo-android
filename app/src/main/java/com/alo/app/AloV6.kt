@@ -4038,7 +4038,6 @@ class LiveService : Service() {
         }
         val generation = pgen
         val durationMs = b.size / 48L
-        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs + 100L
         h.post {
             onSpeechState?.invoke(true)
             speechStop?.let { h.removeCallbacks(it) }
