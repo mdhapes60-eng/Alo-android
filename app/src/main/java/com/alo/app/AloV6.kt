@@ -2941,7 +2941,9 @@ $details
     }
 
     private var gen = 0
-    private var track: AudioTrack? = null
+    @Volatile private var track: AudioTrack? = null
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(48)
+    @Volatile private var audioWorkerStarted = false
 
     private fun stopSpeak() { gen++; setAvatarTalking(false); try { track?.stop(); track?.release() } catch (e: Exception) {}; track = null; tts.stop() }
 
@@ -3898,6 +3900,7 @@ class LiveService : Service() {
             if (sc.optBoolean("interrupted")) {
                 liveStoryMode = false; liveStoryContinuations = 0
                 pgen++
+                audioQueue.clear()
                 h.post { onSpeechState?.invoke(false) }
                 try { track?.pause(); track?.flush(); track?.play() } catch (e: Exception) {}
             }
@@ -3985,44 +3988,85 @@ class LiveService : Service() {
         } catch (e: Exception) { say("❌ মাইক্রোফোন চালু হয়নি: " + (e.message ?: "").take(80)) }
     }
 
-    private fun play(b: ByteArray) {
-        if (track == null) {
-            val min = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(min * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
-            track?.play()
+    private fun startAudioPlaybackWorker() {
+        synchronized(this) {
+            if (audioWorkerStarted) return
+            audioWorkerStarted = true
         }
-        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + b.size / 48 + 100
+        thread(name = "alo-live-audio-playback") {
+            try {
+                while (run) {
+                    val item = audioQueue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                    val generation = item.first
+                    val bytes = item.second
+                    if (generation != pgen) continue
+                    val output = track ?: continue
+                    var offset = 0
+                    while (offset < bytes.size && run && generation == pgen) {
+                        val written = output.write(bytes, offset, bytes.size - offset)
+                        if (written < 0) {
+                            android.util.Log.w("AloLiveService", "AudioTrack write failed: $written")
+                            break
+                        }
+                        if (written == 0) {
+                            Thread.sleep(2)
+                            continue
+                        }
+                        offset += written
+                    }
+                    if (offset < bytes.size && generation == pgen) {
+                        android.util.Log.w("AloLiveService", "Audio packet incomplete: $offset/${bytes.size}")
+                    }
+                }
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } catch (e: Exception) {
+                android.util.Log.w("AloLiveService", "Audio playback worker failed", e)
+            } finally {
+                audioWorkerStarted = false
+            }
+        }
+    }
+
+    private fun play(b: ByteArray) {
+        if (b.isEmpty() || !run) return
+        var output = track
+        if (output == null) {
+            synchronized(this) {
+                output = track
+                if (output == null) {
+                    val min = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                    if (min <= 0) {
+                        android.util.Log.e("AloLiveService", "Invalid AudioTrack minimum buffer: $min")
+                        return
+                    }
+                    output = AudioTrack.Builder()
+                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(min * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
+                    track = output
+                    output?.play()
+                }
+            }
+        }
+        val generation = pgen
+        val durationMs = b.size / 48L
+        muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + durationMs + 100L
         h.post {
             onSpeechState?.invoke(true)
             speechStop?.let { h.removeCallbacks(it) }
             val idle = Runnable { onSpeechState?.invoke(false) }
             speechStop = idle
-            h.postDelayed(idle, (b.size / 48L + 180L).coerceAtLeast(250L))
+            h.postDelayed(idle, (durationMs + 180L).coerceAtLeast(250L))
         }
-        val g = pgen; val t = track
-        playEx.execute {
-            if (g != pgen || t == null) return@execute
-            // AudioTrack may accept fewer bytes than requested. Keep writing the
-            // remainder; a single partial write can otherwise chop Bengali speech.
-            var offset = 0
-            try {
-                while (offset < b.size && g == pgen) {
-                    val written = t.write(b, offset, b.size - offset)
-                    if (written <= 0) {
-                        android.util.Log.w("AloLiveService", "AudioTrack write stopped: $written")
-                        break
-                    }
-                    offset += written
-                }
-                if (offset < b.size && g == pgen) {
-                    android.util.Log.w("AloLiveService", "Audio packet incomplete: $offset/${b.size}")
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("AloLiveService", "Audio playback failed", e)
-            }
+        startAudioPlaybackWorker()
+        try {
+            // A bounded queue prevents an unbounded executor backlog from delaying
+            // speech by seconds. Blocking here applies backpressure instead of
+            // silently dropping audio packets.
+            audioQueue.put(generation to b)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 
@@ -4066,6 +4110,7 @@ class LiveService : Service() {
 
     private fun stopAll(quiet: Boolean) {
         run = false; ready = false; reconnecting = false; reconnectPending = false
+        audioQueue.clear()
         sessionHandle = null; liveKey = ""; livePrefs = null
         try { AloSecrets.put(this, "liveSessionHandle", "") } catch (_: Exception) {}
         speechStop?.let { h.removeCallbacks(it) }
