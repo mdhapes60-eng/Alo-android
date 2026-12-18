@@ -3699,7 +3699,7 @@ class LiveService : Service() {
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var echoCancellationReady = false
     @Volatile private var track: AudioTrack? = null
-    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(64)
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(32)
     @Volatile private var audioWorkerStarted = false
     @Volatile private var run = false
     @Volatile private var ready = false
@@ -4054,7 +4054,7 @@ class LiveService : Service() {
                     output = AudioTrack.Builder()
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                        .setBufferSizeInBytes(min * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
+                        .setBufferSizeInBytes(min * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
                     track = output
                     output?.play()
                 }
@@ -4067,7 +4067,7 @@ class LiveService : Service() {
         // short network bursts; a brief timed wait applies backpressure instead
         // of deleting already-received speech and creating audible gaps.
         val queued = try {
-            audioQueue.offer(generation to b, 120, TimeUnit.MILLISECONDS)
+            audioQueue.offer(generation to b, 30, TimeUnit.MILLISECONDS)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             false
