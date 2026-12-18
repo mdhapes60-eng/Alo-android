@@ -3696,7 +3696,7 @@ class LiveService : Service() {
     @Volatile private var previousWs: WebSocket? = null
     private var rec: AudioRecord? = null
     @Volatile private var track: AudioTrack? = null
-    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(12)
+    private val audioQueue = java.util.concurrent.ArrayBlockingQueue<Pair<Int, ByteArray>>(24)
     @Volatile private var audioWorkerStarted = false
     @Volatile private var run = false
     @Volatile private var ready = false
@@ -3755,12 +3755,18 @@ class LiveService : Service() {
     }
 
     private fun pickModel(key: String, p: SharedPreferences): String {
-        // Never delay the first live connection with a blocking model-catalog HTTP request.
-        // Reuse a previously discovered model list; otherwise use the existing safe fallback.
-        val list = p.getString("liveModels", "").orEmpty()
-        val models = list.split(",").filter { it.isNotBlank() }
-            .sortedWith(compareByDescending<String> { it.contains("native-audio", true) }.thenByDescending { it.contains("flash", true) })
-        if (models.isEmpty()) return "models/gemini-2.0-flash-live-001"
+        // Do not block connection startup on a model-catalog request. Prefer the
+        // current low-latency GA Live model and ignore retired cached model IDs.
+        val retired = listOf("gemini-2.0-flash-live", "gemini-live-2.5-flash-preview")
+        val models = p.getString("liveModels", "").orEmpty().split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() && retired.none { old -> it.contains(old, true) } }
+            .sortedWith(
+                compareByDescending<String> { it.contains("gemini-3.8-live", true) }
+                    .thenByDescending { it.contains("native-audio", true) }
+                    .thenByDescending { it.contains("flash", true) }
+            )
+        if (models.isEmpty()) return "models/gemini-3.8-live"
         return models[p.getInt("liveIdx", 0).coerceAtLeast(0) % models.size]
     }
 
