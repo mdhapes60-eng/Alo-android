@@ -1033,6 +1033,24 @@ $logs
     }
 
 
+    private fun isAiVideoCreationRequest(request: String): Boolean {
+        return Regex("(ভিডিও বানাও|ভিডিও তৈরি|ভিডিও জেনারেট|নতুন ভিডিও|text.?to.?video|generate.*video|create.*video|make.*video|video.*generate)", RegexOption.IGNORE_CASE).containsMatchIn(request)
+    }
+
+    private fun startCreatorVideoFromVoice(request: String) {
+        val seconds = when {
+            Regex("(১০|10)\\s*(সেকেন্ড|second)", RegexOption.IGNORE_CASE).containsMatchIn(request) -> 10
+            Regex("(২৫|25)\\s*(সেকেন্ড|second)", RegexOption.IGNORE_CASE).containsMatchIn(request) -> 25
+            else -> 15
+        }
+        show("studio")
+        ui.post {
+            val status = studioStatus ?: tv("🎬 ভয়েস নির্দেশনা থেকে AI ভিডিও তৈরি প্রস্তুত…", 12f, MUT).also { studioStatus = it }
+            startMagicHourVideo(request, seconds, status, tv("Live Voice AI Video", 12f, TX))
+            if (currentScreen == "studio") recordWork("Live Voice ভিডিও", seconds.toString() + " সেকেন্ডের Text-to-Video তৈরি শুরু: " + request.take(180))
+        }
+    }
+
     private fun openCreatorVideoFromVoice(request: String) {
         show("studio")
         pendingVoiceVideoTrim = true
@@ -2808,7 +2826,7 @@ $details
             "দ্রুত কথোপকথন: সাধারণ প্রশ্নে অপ্রয়োজনীয় বিশ্লেষণ, দীর্ঘ ভূমিকা বা tool call করবে না; ব্যবহারকারীর কথা বুঝেই সংক্ষিপ্ত উত্তর দ্রুত শুরু করবে। ফোন-কলের স্বাভাবিক ছন্দ বজায় রাখবে। " +
             "তুমি ফোন কলের মতো লাইভ কথা বলছ: সাধারণ আলাপে সংক্ষিপ্ত ও স্বাভাবিক, কিন্তু ব্যবহারকারী গল্প চাইলে কখনো সংক্ষেপ করবে না। গল্পের অনুরোধে প্রায় ১০ মিনিটের সম্পূর্ণ কাহিনি বলবে, যথাসম্ভব ২০০০–৩০০০ টোকেনের সমপরিমাণ দীর্ঘ বর্ণনা দেবে, মাঝপথে থামবে না, বারবার প্রশ্ন করবে না বা অনুমতি চাইবে না। ভূতের গল্পে নিচু ফিসফিসে স্বর, ধীর গতি ও suspenseful বিরতি; রাক্ষস/দানবের সংলাপে গভীর, ভারী ও কর্কশ কণ্ঠের অভিনয় করবে। চরিত্র ও আবেগ অনুযায়ী কণ্ঠের গতি, জোর ও ভঙ্গি বদলাবে। অশ্লীল কিছু বলবে না। " +
             "যাচাইকৃত মালিক বর্তমান ALO APK Build করতে স্পষ্টভাবে বললে [[build]] অ্যাকশন দাও; অন্য প্রজেক্টের APK-কে ALO APK Build বলে চালাবে না। " +
-            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, Creator Studio ও ভিডিও এডিটিং, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। ব্যবহারকারী \"Studio/স্টুডিও/স্টাডি খোলো\" বললে অবশ্যই phone_do tool call করে tag [[studio]] পাঠাবে; শুধু মুখে খুলেছি বলবে না, tool call না হলে খোলা হয়েছে দাবি করবে না। অ্যাপ/ওয়েবসাইট/ভিডিও এডিটিং/কোডিংয়ের নির্দেশ পেলে শুধু 'করব' বলবে না—সঙ্গে সঙ্গে [[agent:অনুরোধ|সম্পূর্ণ brief]] অ্যাকশন দিয়ে উপযুক্ত Studio খুলবে। সেখানে প্রকৃত কাজের অবস্থা জানাবে; কোড, build বা test বাস্তবে না হলে সম্পন্ন বলবে না। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
+            "তুমি Universal All-Agent: ফোন ও অ্যাপ নিয়ন্ত্রণ, কল/SMS/অ্যালার্ম, ফাইল ও ডকুমেন্ট, রিমাইন্ডার, গবেষণা, লেখা, ডিজাইন, কোডিং, Android অ্যাপ, ওয়েবসাইট, Creator Studio ও ভিডিও এডিটিং, Text-to-Video, GitHub Build এবং বহু-ধাপের কাজের অনুরোধ চিনবে। একই লাইভ কথোপকথনেই নির্দেশ নেবে; নতুন সেকশনে পাঠাবে না। বড় কাজ ধাপে ভাগ করে আগের অগ্রগতি ধরে রাখবে। ব্যবহারকারী \"Studio/স্টুডিও/স্টাডি খোলো\" বললে অবশ্যই phone_do tool call করে tag [[studio]] পাঠাবে; শুধু মুখে খুলেছি বলবে না, tool call না হলে খোলা হয়েছে দাবি করবে না। ব্যবহারকারী নতুন ভিডিও বানাতে বললে এটিকে ভিডিও এডিট নয়, Text-to-Video হিসেবে বুঝে কোনো Gallery clip ছাড়াই [[video:10|সম্পূর্ণ গল্পের আইডিয়া]], [[video:15|সম্পূর্ণ গল্পের আইডিয়া]] বা [[video:25|সম্পূর্ণ গল্পের আইডিয়া]] tool call করো; দৈর্ঘ্য না বললে ১৫ সেকেন্ড বেছে নাও। Magic Hour key বা credit না থাকলে স্পষ্টভাবে জানাবে; তৈরি শুরু না হলে সফল বলবে না। বিদ্যমান ভিডিও কাটাছেঁড়া/Trim চাইলে [[agent:অনুরোধ|সম্পূর্ণ brief]] দিয়ে পুরোনো Video Edit workflow চালাবে। অ্যাপ/ওয়েবসাইট/কোডিংয়ের নির্দেশ পেলে শুধু 'করব' বলবে না—সঙ্গে সঙ্গে [[agent:অনুরোধ|সম্পূর্ণ brief]] অ্যাকশন দিয়ে উপযুক্ত Studio খুলবে। সেখানে প্রকৃত কাজের অবস্থা জানাবে; কোড, build বা test বাস্তবে না হলে সম্পন্ন বলবে না। ফোনের সেটআপ যাচাইয়ে [[diag]] ব্যবহার করো। কল, SMS, WhatsApp পাঠানো, ডিলিট, কেনাকাটা বা অন্য প্রভাবশালী কাজ সবসময় আলাদা করে নিশ্চিত করো। Accessibility চালু থাকলেও Android নিরাপত্তা সীমা অতিক্রমের প্রতিশ্রুতি দেবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "বর্তমান App/Game project-এর APK চাইলে [[project_build]] দাও; বর্তমান Website অনলাইনে প্রকাশ চাইলে [[publish]] দাও। ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। সাম্প্রতিক কথোপকথনের ধারাবাহিকতা ধরে রাখো। " +
@@ -3621,7 +3639,7 @@ $currentFiles
                             openWorkStudio(request, "ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
                         } else if (route.domain == "video") {
-                            openCreatorVideoFromVoice(request)
+                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)\n                            else openCreatorVideoFromVoice(request)
                         } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
@@ -3638,7 +3656,7 @@ $currentFiles
                             openWorkStudio(request, "All-Agent ফোনের কাজ", route.stages.joinToString(" → "))
                             startAgent(request)
                         } else if (route.domain == "video") {
-                            openCreatorVideoFromVoice(request)
+                            if (isAiVideoCreationRequest(request)) startCreatorVideoFromVoice(request)\n                            else openCreatorVideoFromVoice(request)
                         } else if (route.domain == "creator") {
                             show("studio")
                             ui.post { studioStatus?.text = "🎬 Voice নির্দেশনা পাওয়া গেছে: " + request.take(180) + " — Creator Studio থেকে কাজ চালাও।" }
@@ -3646,6 +3664,16 @@ $currentFiles
                             showV7Message("গেম নির্মাণ", "গেমের উন্নত নির্দেশনা এই আপডেটে স্থগিত রাখা হয়েছে। পরবর্তী আপডেটে আবার চালু করা হবে।")
                         } else {
                             executeProjectRequest(request, "software")
+                        }
+                    }
+                    "video" -> {
+                        val seconds = a.toIntOrNull()?.let { if (it in setOf(10, 15, 25)) it else 15 } ?: 15
+                        val idea = b.ifBlank { a }.ifBlank { "একটি আকর্ষণীয় ছোট গল্প" }
+                        show("studio")
+                        ui.post {
+                            val status = studioStatus ?: tv("🎬 Live Voice AI ভিডিও প্রস্তুত…", 12f, MUT).also { studioStatus = it }
+                            startMagicHourVideo(idea, seconds, status, tv("Live Voice AI Video", 12f, TX))
+                            recordWork("Live Voice ভিডিও", seconds.toString() + " সেকেন্ডের Text-to-Video শুরু: " + idea.take(180))
                         }
                     }
                     "game" -> showV7Message("গেম নির্মাণ", "গেমের উন্নত নির্দেশনা এই আপডেটে স্থগিত রাখা হয়েছে। পরবর্তী আপডেটে আবার চালু করা হবে।")
@@ -3821,7 +3849,7 @@ class LiveService : Service() {
 {"name":"list_apps","description":"ফোনে ইনস্টল করা অ্যাপের নামের তালিকা দেয়"},
 {"name":"open_app","description":"নাম বলে একটি অ্যাপ খোলে","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
 {"name":"screen_text","description":"ফোনের স্ক্রিনে এখন যে লেখা ও বাটন আছে তা পড়ে"},
-{"name":"phone_do","description":"একই লাইভ কথোপকথন থেকে ALO-এর অনুমোদিত সব কাজ চালায়। অ্যাপ/ওয়েবসাইট/কোডিং কাজের জন্য [[agent:কাজের বিবরণ|সম্পূর্ণ brief]], গেমের জন্য [[game:প্রজেক্টের নাম|গেমের brief]], স্টুডিও খুলতে [[studio]]; অগ্রগতির জন্য [[game_status]] ও [[game_next:|পরীক্ষার নোট]] ব্যবহার করো। tag উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[ytupload]] [[screen]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]] [[apps]] [[files]] [[device]] [[report]] [[routine]] [[skill]] [[task:বহু-ধাপের কাজ]] [[owner]] [[build]]। build কেবল যাচাইকৃত মালিকের স্পষ্ট নির্দেশে বর্তমান ALO development branch-এর APK Build চালায়।","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
+{"name":"phone_do","description":"একই লাইভ কথোপকথন থেকে ALO-এর অনুমোদিত সব কাজ চালায়। নতুন AI ভিডিও বানাতে অবশ্যই [[video:10|ভিডিওর গল্প/আইডিয়া]], [[video:15|ভিডিওর গল্প/আইডিয়া]] বা [[video:25|ভিডিওর গল্প/আইডিয়া]] ব্যবহার করো; এটি সরাসরি Text-to-Video তৈরি ও MP4 ডাউনলোড শুরু করে, কোনো Gallery clip লাগবে না। অ্যাপ/ওয়েবসাইট/কোডিং কাজের জন্য [[agent:কাজের বিবরণ|সম্পূর্ণ brief]], গেমের জন্য [[game:প্রজেক্টের নাম|গেমের brief]], স্টুডিও খুলতে [[studio]]; অগ্রগতির জন্য [[game_status]] ও [[game_next:|পরীক্ষার নোট]] ব্যবহার করো। tag উদাহরণ: [[open:youtube]] [[yt:খোঁজার শব্দ]] [[ytupload]] [[screen]] [[wa:নাম বা নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নাম বা নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[alarm:07:30|নাম]] [[mem:তথ্য]] [[apps]] [[files]] [[device]] [[report]] [[routine]] [[skill]] [[task:বহু-ধাপের কাজ]] [[owner]] [[build]]। build কেবল যাচাইকৃত মালিকের স্পষ্ট নির্দেশে বর্তমান ALO development branch-এর APK Build চালায়।","parameters":{"type":"OBJECT","properties":{"tag":{"type":"STRING"}},"required":["tag"]}}
 ]}"""
     }
     @Volatile private var ws: WebSocket? = null
