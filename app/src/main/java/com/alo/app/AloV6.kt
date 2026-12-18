@@ -4012,21 +4012,26 @@ class LiveService : Service() {
                     val bytes = item.second
                     if (generation != pgen) continue
                     val output = track ?: continue
-                    var offset = 0
-                    while (offset < bytes.size && run && generation == pgen) {
-                        val written = output.write(bytes, offset, bytes.size - offset)
-                        if (written < 0) {
-                            android.util.Log.w("AloLiveService", "AudioTrack write failed: $written")
-                            break
+                    try {
+                        var offset = 0
+                        while (offset < bytes.size && run && generation == pgen) {
+                            val written = output.write(bytes, offset, bytes.size - offset)
+                            if (written < 0) {
+                                android.util.Log.w("AloLiveService", "AudioTrack write failed: $written")
+                                break
+                            }
+                            if (written == 0) {
+                                Thread.sleep(2)
+                                continue
+                            }
+                            offset += written
                         }
-                        if (written == 0) {
-                            Thread.sleep(2)
-                            continue
+                        if (offset < bytes.size && generation == pgen) {
+                            android.util.Log.w("AloLiveService", "Audio packet incomplete: $offset/${bytes.size}")
                         }
-                        offset += written
-                    }
-                    if (offset < bytes.size && generation == pgen) {
-                        android.util.Log.w("AloLiveService", "Audio packet incomplete: $offset/${bytes.size}")
+                    } catch (packetError: Exception) {
+                        // A single AudioTrack packet failure must not kill the playback worker.
+                        android.util.Log.w("AloLiveService", "Live audio packet playback failed", packetError)
                     }
                 }
             } catch (e: InterruptedException) {
