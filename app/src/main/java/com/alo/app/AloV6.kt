@@ -219,6 +219,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (code.isBlank()) toast("HTML কোড লিখো") else htmlPreview?.loadDataWithBaseURL("https://alo.local/", code, "text/html", "UTF-8", null)
         }
         val saveHtml = btn("💾 HTML ফাইল সংরক্ষণ", CARD) { saveArtifact(htmlEditor?.text?.toString().orEmpty(), "html") }
+        val publish = btn("🚀 GitHub Pages-এ Publish", AC) { publishWebsite() }
         val zip = btn("📦 ফোনের ফাইলগুলো ZIP করো", AC) {
             try {
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
@@ -232,7 +233,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivityForResult(i, 82)
         }
         return page(intro, note, tv("Website Builder · HTML", 17f, TX, true), htmlEditor!!, preview,
-            htmlPreview!!.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(260)) }, saveHtml, zip,
+            htmlPreview!!.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(260)) }, saveHtml, publish, zip,
             tv("Photo Studio", 17f, TX, true), choosePhoto, photoPreview!!,
             btn("↻ ৯০° ঘোরাও", CARD) { rotatePhoto() }, btn("◐ সাদা-কালো", CARD) { grayscalePhoto() },
             btn("☀ উজ্জ্বল করো", CARD) { brightnessPhoto(28f) }, btn("☾ অন্ধকার করো", CARD) { brightnessPhoto(-28f) },
@@ -240,6 +241,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             tv("ছবি ফোনেই ঘোরানো ও সাদা-কালো করা যাবে। উন্নত AI retouch বা background removal এই বিল্ডে নেই।", 12f, MUT),
             btn("← চ্যাটে ফিরে যাও", CARD) { show("chat") })
     }
+    private fun githubRequest(method: String, path: String, token: String, body: JSONObject? = null): Pair<Int, JSONObject> {
+        val c = URL("https://api.github.com" + path).openConnection() as HttpURLConnection
+        c.requestMethod = method; c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("Authorization", "Bearer " + token)
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        c.setRequestProperty("Content-Type", "application/json")
+        if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) } }
+        val status = c.responseCode
+        val stream = if (status in 200..299) c.inputStream else c.errorStream
+        val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val json = try { if (raw.isBlank()) JSONObject() else JSONObject(raw) } catch (e: Exception) { JSONObject() }
+        return status to json
+    }
+
+    private fun publishWebsite() {
+        val token = p.getString("github", "") ?: ""
+        val html = htmlEditor?.text?.toString().orEmpty()
+        if (token.isBlank()) { toast("আগে Settings-এ GitHub Token দাও"); show("settings"); return }
+        if (html.isBlank()) { toast("ওয়েবসাইটের HTML ফাঁকা"); return }
+        toast("GitHub Pages-এ Publish হচ্ছে…")
+        thread {
+            val result = try {
+                val (userCode, user) = githubRequest("GET", "/user", token)
+                if (userCode !in 200..299) throw Exception("GitHub token যাচাই হয়নি (" + userCode + ")")
+                val owner = user.optString("login")
+                if (owner.isBlank()) throw Exception("GitHub account পাওয়া যায়নি")
+                val repoName = "alo-websites"
+                val (repoCode, _) = githubRequest("GET", "/repos/" + owner + "/" + repoName, token)
+                if (repoCode == 404) {
+                    val (createCode, createBody) = githubRequest("POST", "/user/repos", token,
+                        JSONObject().put("name", repoName).put("description", "Websites published from ALO Creator Studio").put("private", false).put("auto_init", true))
+                    if (createCode !in 200..299) throw Exception("Repository তৈরি হয়নি (" + createCode + "): " + createBody.optString("message"))
+                } else if (repoCode !in 200..299) throw Exception("Repository access হয়নি (" + repoCode + ")")
+                val (fileCode, fileBody) = githubRequest("GET", "/repos/" + owner + "/" + repoName + "/contents/index.html", token)
+                val upload = JSONObject().put("message", "Publish website from ALO Creator Studio")
+                    .put("content", Base64.encodeToString(html.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                if (fileCode in 200..299 && fileBody.has("sha")) upload.put("sha", fileBody.getString("sha"))
+                else if (fileCode != 404) throw Exception("Website file read failed (" + fileCode + ")")
+                val (putCode, putBody) = githubRequest("PUT", "/repos/" + owner + "/" + repoName + "/contents/index.html", token, upload)
+                if (putCode !in 200..299) throw Exception("HTML upload failed (" + putCode + "): " + putBody.optString("message"))
+                val (pagesCode, pagesBody) = githubRequest("POST", "/repos/" + owner + "/" + repoName + "/pages", token,
+                    JSONObject().put("source", JSONObject().put("branch", "main").put("path", "/")))
+                if (pagesCode !in 200..299 && pagesCode != 409 && pagesCode != 422)
+                    throw Exception("Pages enable failed (" + pagesCode + "): " + pagesBody.optString("message"))
+                "https://" + owner + ".github.io/" + repoName + "/"
+            } catch (e: Exception) { "ERROR: " + (e.message ?: "Publish failed") }
+            ui.post {
+                if (result.startsWith("ERROR:")) {
+                    AlertDialog.Builder(this).setTitle("Publish করা যায়নি").setMessage(result.removePrefix("ERROR: "))
+                        .setPositiveButton("ঠিক আছে", null).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle("Website Upload হয়েছে")
+                        .setMessage("GitHub Pages চালু হতে কয়েক মিনিট লাগতে পারে। লিংক:\n" + result)
+                        .setPositiveButton("কপি") { _, _ -> (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Website", result)); toast("লিংক কপি হয়েছে") }
+                        .setNegativeButton("বন্ধ", null).show()
+                }
+            }
+        }
+    }
+
     private fun rotatePhoto() {
         val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
         val matrix = android.graphics.Matrix().apply { postRotate(90f) }
@@ -492,6 +554,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("তোমার নাম", p.getString("name", "") ?: "দাও") { textDialog("তোমার নাম", "name", false) },
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
+            row("GitHub Token · Website Publish", if ((p.getString("github", "") ?: "").isBlank()) "GitHub token দাও (repo ও Pages permission)" else "✅ সংরক্ষিত") { textDialog("GitHub Personal Access Token", "github", true) },
             row("ফোন কন্ট্রোল (Accessibility)", if (AloAccess.inst != null) "✅ চালু আছে" else "❌ বন্ধ। চালু করতে ট্যাপ করো") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             row("অন্য অ্যাপের উপরে দেখানো", "অ্যাপ খুলতে ও কাজ করতে লাগে") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))) },
             row("মাঝপথে থামানো (Barge-in)", if (p.getBoolean("bargein", false)) "✅ চালু (ইয়ারফোন লাগবে)" else "বন্ধ (প্রতিধ্বনি কম)") { p.edit().putBoolean("bargein", !p.getBoolean("bargein", false)).apply(); show("settings") },
