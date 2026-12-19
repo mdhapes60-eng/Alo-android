@@ -397,24 +397,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startActivityForResult(i, 79)
     }
 
+    private fun artifactMatches(raw: String) = Regex("(?s)" + "`".repeat(3) + "([\\w.+-]*)\\s*\\n(.*?)" + "`".repeat(3)).findAll(raw).take(8).toList()
+
+    private fun saveArtifactsZip(raw: String) {
+        try {
+            val matches = artifactMatches(raw)
+            if (matches.isEmpty()) { toast("ZIP করার মতো কোড ফাইল নেই"); return }
+            val out = ByteArrayOutputStream()
+            ZipOutputStream(out).use { zip ->
+                matches.forEachIndexed { index, match ->
+                    val lang = match.groupValues[1].lowercase(Locale.ROOT)
+                    val ext = when (lang) {
+                        "html", "htm" -> "html"; "css" -> "css"; "js", "javascript" -> "js"
+                        "json" -> "json"; "xml" -> "xml"; "kt", "kotlin" -> "kt"
+                        "py", "python" -> "py"; "java" -> "java"; "md", "markdown" -> "md"
+                        "csv" -> "csv"; "sh", "bash" -> "sh"; else -> "txt"
+                    }
+                    val code = match.groupValues[2].trim()
+                    if (code.isNotBlank()) {
+                        zip.putNextEntry(ZipEntry("alo-file-" + (index + 1) + "." + ext))
+                        zip.write(code.toByteArray(Charsets.UTF_8)); zip.closeEntry()
+                    }
+                }
+            }
+            pendingZipBytes = out.toByteArray()
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-generated-project.zip")
+            startActivityForResult(i, 81)
+        } catch (e: Exception) { pendingZipBytes = null; toast(e.message ?: "ZIP তৈরি করা যায়নি") }
+    }
+
     private fun showArtifact(raw: String) {
-        val matches = Regex("""(?s)`{3}([\w.+-]*)\s*\n(.*?)`{3}""").findAll(raw).take(8).toList()
+        val matches = artifactMatches(raw)
         if (matches.isEmpty()) return
         matches.forEachIndexed { index, match ->
             val language = match.groupValues[1].ifBlank { "text" }
             val code = match.groupValues[2].trim()
             if (code.isNotBlank()) {
                 val box = card()
-                box.addView(tv("📄 তৈরি করা ফাইল ${index + 1} · ${language.uppercase(Locale.ROOT)}", 13f, TX, true))
+                box.addView(tv("📄 তৈরি করা ফাইল " + (index + 1) + " · " + language.uppercase(Locale.ROOT), 13f, TX, true))
                 box.addView(tv(code, 11f, MUT).apply { maxLines = 7; setTextIsSelectable(true) }, lp(4))
                 val actions = LinearLayout(this).apply { gravity = Gravity.END; orientation = LinearLayout.HORIZONTAL }
                 actions.addView(btn("কপি", CARD) {
-                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(ClipData.newPlainText("Alo code", code)); toast("কপি হয়েছে")
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("Alo code", code)); toast("কপি হয়েছে")
                 }, rlp())
                 actions.addView(btn("শেয়ার", CARD) {
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
                 }, rlp())
                 actions.addView(btn("আবার", CARD) { input?.setText("এই ফাইলটি সংশোধন করে আবার তৈরি করো:\\n" + code) }, rlp())
                 actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code, language) }, rlp())
@@ -422,6 +450,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 chatBox?.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(6)) })
             }
         }
+        if (matches.size > 1) chatBox?.addView(btn("📦 সব ফাইল এক ZIP-এ ডাউনলোড", AC) { saveArtifactsZip(raw) },
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(8)) })
     }
 
     private fun historyView(): View {
