@@ -232,8 +232,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (ix >= 0 && c.moveToFirst()) c.getString(ix) else "ফাইল"
         } ?: "ফাইল" } catch (e: Exception) { "ফাইল" }
         if (mime.startsWith("image/")) return "ছবি সংযুক্ত: " + name + ". এই সংস্করণে ছবির ভিজ্যুয়াল বিশ্লেষণ এখনো যুক্ত হয়নি।"
-        val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-        if (body.length > 120000) throw Exception("ফাইলটি ১২০ কিলোবাইটের বেশি; ছোট ফাইল দাও")
+        val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+            val out = StringBuilder()
+            val chunk = CharArray(4096)
+            while (true) {
+                val n = reader.read(chunk)
+                if (n < 0) break
+                if (out.length + n > 120000) throw Exception("ফাইলটি ১২০ কিলোবাইটের বেশি; ছোট ফাইল দাও")
+                out.append(chunk, 0, n)
+            }
+            out.toString()
+        } ?: ""
         pendingAttachmentName = name
         return "সংযুক্ত ফাইল: " + name + "\nবিষয়বস্তু:\n" + body
     }
@@ -256,7 +265,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showArtifact(raw: String) {
-        val match = Regex("""(?s)```(?:[\\w.+-]+)?\\s*\\n(.*?)```""").find(raw) ?: return
+        val match = Regex("""(?s)```(?:[\w.+-]+)?\s*\n(.*?)```""").find(raw) ?: return
         val code = match.groupValues[1].trim()
         if (code.isBlank()) return
         val box = card()
@@ -509,6 +518,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 78 && resultCode == RESULT_OK && data?.data != null) {
             try { pendingAttachment = readAttachment(data.data!!); toast("ফাইল যুক্ত হয়েছে—এবার নির্দেশনা লিখে পাঠাও") }
             catch (e: Exception) { toast(e.message ?: "ফাইল পড়া যায়নি") }
+        }
+        if (requestCode == 79 && resultCode == RESULT_OK && data?.data != null) {
+            try {
+                contentResolver.openOutputStream(data.data!!)?.use { it.write((pendingSaveText ?: "").toByteArray(Charsets.UTF_8)) }
+                toast("ফাইল সংরক্ষণ হয়েছে")
+            } catch (e: Exception) { toast("ফাইল সংরক্ষণ করা যায়নি") }
+            pendingSaveText = null
         }
         if (requestCode == 77 && resultCode == RESULT_OK && data != null)
             startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
