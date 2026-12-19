@@ -30,6 +30,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -111,6 +113,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var photoBitmap: Bitmap? = null
     private var photoPreview: ImageView? = null
     private var pendingPhotoBytes: ByteArray? = null
+    private var htmlEditor: EditText? = null
+    private var htmlPreview: WebView? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -199,16 +203,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun studioView(): View {
         val intro = tv("Creator Studio", 24f, TX, true)
-        val note = tv("HTML ফাইল তৈরি, ZIP প্যাক করা এবং ফোনেই কিছু মৌলিক ছবি সম্পাদনা। ওয়েবসাইট Publish ও উন্নত AI photo editing-এর জন্য আলাদা সার্ভিস দরকার।", 13f, MUT)
-        val html = btn("🌐 একটি HTML স্টার্টার তৈরি", AC) {
-            val code = """<!doctype html>
-<html lang="bn">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>আমার ওয়েবসাইট</title>
+        val note = tv("HTML তৈরি, Preview, ZIP প্যাক এবং মৌলিক ছবি সম্পাদনা। Publish করতে আলাদা Hosting সংযোগ দরকার।", 13f, MUT)
+        val htmlStarter = """<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>আমার ওয়েবসাইট</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;background:#120c1f;color:#fff;min-height:100vh;display:grid;place-items:center}main{max-width:680px;padding:32px;text-align:center}</style></head>
 <body><main><h1>আমার ওয়েবসাইট</h1><p>আলো Creator Studio দিয়ে তৈরি।</p></main></body></html>"""
-            saveArtifact(code, "html")
+        htmlEditor = EditText(this).apply {
+            setText(htmlStarter); setTextColor(TX); setHintTextColor(MUT); textSize = 12f
+            gravity = Gravity.TOP or Gravity.START; minLines = 9; setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = bg(CARD, 12); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        val zip = btn("📦 একাধিক ফাইল ZIP করো", AC) {
+        htmlPreview = WebView(this).apply { settings.javaScriptEnabled = true; webViewClient = WebViewClient(); setBackgroundColor(Color.WHITE) }
+        val preview = btn("👁️ ওয়েবসাইট Preview", AC) {
+            val code = htmlEditor?.text?.toString().orEmpty()
+            if (code.isBlank()) toast("HTML কোড লিখো") else htmlPreview?.loadDataWithBaseURL("https://alo.local/", code, "text/html", "UTF-8", null)
+        }
+        val saveHtml = btn("💾 HTML ফাইল সংরক্ষণ", CARD) { saveArtifact(htmlEditor?.text?.toString().orEmpty(), "html") }
+        val zip = btn("📦 ফোনের ফাইলগুলো ZIP করো", AC) {
             try {
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -217,19 +228,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         photoPreview = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
         val choosePhoto = btn("🖼️ Photo Studio · ছবি বেছে নাও", AC) {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivityForResult(i, 82)
         }
-        val rotate = btn("↻ ৯০° ঘোরাও", CARD) { rotatePhoto() }
-        val gray = btn("◐ সাদা-কালো", CARD) { grayscalePhoto() }
-        val savePhoto = btn("ছবি সংরক্ষণ", AC) { savePhoto() }
-        return page(intro, note, html, zip, tv("Photo Studio", 17f, TX, true),
-            choosePhoto, photoPreview!!, rotate, gray, savePhoto,
-            tv("ছবি ফোনেই ঘোরানো ও সাদা-কালো করা যাবে। Background removal বা AI retouch এই বিল্ডে নেই।", 12f, MUT),
+        return page(intro, note, tv("Website Builder · HTML", 17f, TX, true), htmlEditor!!, preview,
+            htmlPreview!!.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(260)) }, saveHtml, zip,
+            tv("Photo Studio", 17f, TX, true), choosePhoto, photoPreview!!,
+            btn("↻ ৯০° ঘোরাও", CARD) { rotatePhoto() }, btn("◐ সাদা-কালো", CARD) { grayscalePhoto() },
+            btn("ছবি সংরক্ষণ", AC) { savePhoto() },
+            tv("ছবি ফোনেই ঘোরানো ও সাদা-কালো করা যাবে। উন্নত AI retouch বা background removal এই বিল্ডে নেই।", 12f, MUT),
             btn("← চ্যাটে ফিরে যাও", CARD) { show("chat") })
     }
-
     private fun rotatePhoto() {
         val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
         val matrix = android.graphics.Matrix().apply { postRotate(90f) }
