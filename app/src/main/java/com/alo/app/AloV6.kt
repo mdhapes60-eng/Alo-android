@@ -334,6 +334,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "তুমি \"আলো\", একজন আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]}\n" +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name।\n" else "") +
             (if (mem.isNotEmpty()) "ব্যবহারকারী সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "\n" else "") +
+            "ব্যবহারকারী গল্প, কাহিনি, ব্যাখ্যা বা দীর্ঘ বক্তব্য চাইলে সংক্ষিপ্ত করে থেমে যাবে না; সম্পূর্ণ ও ধারাবাহিকভাবে একবারেই শেষ করবে। মাঝখানে চালিয়ে যাব কি না জিজ্ঞেস করে থামবে না।\\n" +
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সুন্দর করে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন।\n" +
@@ -360,7 +361,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
-                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", GROQ).put("messages", m).put("max_tokens", 300), gq)
+                val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", GROQ).put("messages", m).put("max_tokens", 1800), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             } catch (e: Exception) { errs.append("Groq: ${e.message}; ") }
         }
@@ -369,7 +370,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val contents = JSONArray()
             h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
             val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
-                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 500))
+                .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 1800))
             for (m in GEMINI) {
                 try {
                     val j = post("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$gk", body, null)
@@ -514,10 +515,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (gk.isBlank() || p.getBoolean("sysvoice", false)) { speakSys(c); return }
         val my = ++gen
         thread {
-            val pcm = try { synth(c, gk) } catch (e: Exception) { p.edit().remove("ttsModel").apply(); null }
+            // Synthesize long replies in pieces, then play one continuous PCM stream.
+            val chunks = mutableListOf<String>()
+            val sentences = Regex("[^।?!.\\n]+[।?!.\\n]*").findAll(c).map { it.value.trim() }.filter { it.isNotEmpty() }
+            var part = StringBuilder()
+            for (sentence in sentences) {
+                if (part.isNotEmpty() && part.length + sentence.length > 650) {
+                    chunks.add(part.toString()); part = StringBuilder()
+                }
+                if (sentence.length > 650) {
+                    if (part.isNotEmpty()) { chunks.add(part.toString()); part = StringBuilder() }
+                    sentence.chunked(600).forEach { chunks.add(it) }
+                } else part.append(sentence).append(" ")
+            }
+            if (part.isNotEmpty()) chunks.add(part.toString())
+            if (chunks.isEmpty()) chunks.add(c)
+            val combined = ByteArrayOutputStream()
+            var failed = false
+            for (chunk in chunks) {
+                if (my != gen) return@thread
+                val pcm = try { synth(chunk, gk) } catch (e: Exception) { failed = true; null }
+                if (pcm == null) break
+                combined.write(pcm)
+            }
             if (my != gen) return@thread
-            if (pcm == null) { ui.post { speakSys(c) }; return@thread }
-            play(pcm, my)
+            if (failed || combined.size() == 0) {
+                p.edit().remove("ttsModel").apply()
+                ui.post { speakSys(c) }
+                return@thread
+            }
+            play(combined.toByteArray(), my)
             if (my == gen) ui.post { if (live && !busy) listen() }
         }
     }
