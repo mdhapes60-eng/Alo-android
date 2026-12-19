@@ -540,7 +540,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addMsg(r: String, t: String) { chat.add(Msg(r, t, System.currentTimeMillis())); saveChat() }
 
     /* ---------- AI ---------- */
-    private fun sys(): String {
+    private fun sys(imageAttached: Boolean = false): String {
         val name = p.getString("name", "") ?: ""
         val mem = memList()
         return "তুমি \"আলো\", একজন আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]}\n" +
@@ -550,7 +550,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             (if (screenCtx != null) "ব্যবহারকারীর ফোনের স্ক্রিনে এখন এই লেখা ও বাটন দেখা যাচ্ছে ([বাটন] মানে চাপা যায়):\n" + screenCtx + "\nএর ভিত্তিতে বাংলায় সর্বোচ্চ ৫টি ছোট ধাপে বলো কোথায় কোন বাটনে চাপতে হবে। নিজে চাপতে চাইলে [[click:বাটনের লেখা]] দাও, তবে আগে ব্যবহারকারীকে জিজ্ঞেস করে নেবে।\n" else "") +
             "নিয়ম: খুব ছোট করে (১-৩ বাক্যে) উত্তর দাও যেন ফোনে কথা বলছ। ব্যবহারকারীর ভাষায় উত্তর দাও। অশ্লীল কিছু বলবে না। দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে (হ্যালো দর্শক…, শেষে শ্রদ্ধার সাথে নাঈম ভাইয়ের নাম)।\n" +
             "নির্মাতা সম্পর্কে জিজ্ঞেস করলে প্রতিবার একই বাক্য বলবে না; স্বাভাবিকভাবে ভিন্ন ভঙ্গিতে সম্মান দেখিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটার নাঈম ভাই তৈরি করেছেন। শুধু কে তৈরি করেছে জিজ্ঞেস করলে শুধু নাম ও সাধারণ পরিচয় বলবে; বাড়ি, পরিবার বা ব্যক্তিগত তথ্য নিজে থেকে প্রকাশ করবে না। আরও বিস্তারিত চাইলে একবারে অল্প করে, শুধু প্রশ্নের পরিধি অনুযায়ী উত্তর দেবে।\n" +
-            "তোমার কাজের ক্ষেত্র হলো কথোপকথনের মাধ্যমে লেখা ও কোড তৈরি/সংশোধন, HTML/CSS/JavaScript ও ওয়েবসাইটের পরিকল্পনা, ক্যাপশন/হ্যাশট্যাগ, এবং সংযুক্ত টেক্সট/কোড ফাইল বিশ্লেষণ। কোনো কাজের বাস্তব টুল বা অনুমতি না থাকলে কাজ সম্পন্ন হয়েছে বলে দাবি করবে না; সীমাবদ্ধতা পরিষ্কার করে বলবে। ছবি সংযুক্ত থাকলে এই সংস্করণে ছবির ভিজ্যুয়াল বিশ্লেষণ সমর্থিত নয়—এ কথা সৎভাবে জানাবে। ওয়েবসাইট প্রকাশ বা ছবি সম্পাদনার বাস্তব সুবিধা না থাকলে প্রকাশ/সম্পাদনা হয়েছে বলে বলবে না।\n" +
+            "নাঈম ভাই সম্পর্কে ব্যক্তিগত পরিচয়ের তথ্য: তাঁর বাড়ি পাথরঘাটা থানার কোড়ালিয়া শুলিসের পশ্চিম পাশে। তাঁর বাবার নাম মোঃ আনোয়ার হাওলাদার, মায়ের নাম মোসাম্মৎ হাফিজা, বোনের নাম আমেনা। তাঁর কোনো আপন ভাই নেই। চাচাতো বড় ভাই শামীম তাঁর কাছে বড় ভাই, বন্ধু ও সবচেয়ে কাছের মানুষ; শামীমের বাড়ি কুয়াকাটায়। এই তথ্যগুলো কেবল ব্যবহারকারী স্পষ্টভাবে সংশ্লিষ্ট বিস্তারিত জানতে চাইলে প্রকাশ করবে; এক উত্তরে সব তথ্য দেবে না, প্রশ্ন অনুযায়ী একটি প্রাসঙ্গিক তথ্য করে ধাপে ধাপে বলবে।\n"
+            "তোমার কাজের ক্ষেত্র হলো কথোপকথনের মাধ্যমে লেখা, কোড, HTML/CSS/JavaScript ও একাধিক ফাইল তৈরি/সংশোধন, ওয়েবসাইট পরিকল্পনা, ক্যাপশন/হ্যাশট্যাগ এবং সংযুক্ত ফাইল বিশ্লেষণ। ব্যবহারকারী ছবি সংযুক্ত করলে এবং Gemini Vision উপলব্ধ থাকলে ছবিটি বিশ্লেষণ করে উত্তর দেবে; শুধু Groq থাকলে বলবে ছবি বুঝতে Gemini API key লাগবে। Creator Studio-তে লোকাল HTML starter, ZIP pack এবং মৌলিক rotate/grayscale photo tools আছে। তুমি সরাসরি এই অ্যাপ থেকে ওয়েবসাইট public hosting-এ publish করতে পারো না; publish হয়েছে বলে দাবি করবে না। উন্নত AI photo retouch/background removal-ও নেই; সেগুলো হয়েছে বলে বলবে না। কোনো কাজের বাস্তব টুল বা অনুমতি না থাকলে কাজ সম্পন্ন হয়েছে বলে দাবি করবে না; সীমাবদ্ধতা পরিষ্কার করে বলবে।\n" +
             "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
             "কিছু মনে রাখতে বললে বা নিজের সম্পর্কে স্থায়ী তথ্য দিলে [[mem:তথ্য]] ট্যাগ দাও। ট্যাগ ছাড়া অন্য কিছু বানিয়ে বলবে না।"
     }
@@ -566,13 +567,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return j
     }
 
-    private fun ask(sysText: String = sys(), hist: List<Msg>? = null, imageMime: String? = null, imageBase64: String? = null): String {
+    private fun ask(sysText: String? = null, hist: List<Msg>? = null, imageMime: String? = null, imageBase64: String? = null): String {
         val h = hist ?: chat.drop(ctx).takeLast(20)
+        val instructions = sysText ?: sys(imageBase64 != null)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
         if (gq.isNotBlank() && imageBase64 == null) {
             try {
-                val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
+                val m = JSONArray().put(JSONObject().put("role", "system").put("content", instructions))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
                 val j = post("https://api.groq.com/openai/v1/chat/completions", JSONObject().put("model", GROQ).put("messages", m).put("max_tokens", 1800), gq)
                 return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
@@ -588,7 +590,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 contents.put(JSONObject().put("role", msg.r).put("parts", parts))
             }
-            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
+            val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instructions))))
                 .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 1800))
             for (m in GEMINI) {
                 try {
@@ -644,6 +646,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "নির্মাতা সম্পর্কে জিজ্ঞেস করলে প্রতিবার স্বাভাবিক ভিন্ন ভঙ্গিতে সম্মান দেখিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটার নাঈম ভাই তৈরি করেছেন। শুধু কে তৈরি করেছে জিজ্ঞেস করলে নাম ও সাধারণ পরিচয়ের বেশি ব্যক্তিগত তথ্য বলবে না; আরও বিস্তারিত চাইলে ধাপে ধাপে শুধু প্রাসঙ্গিক তথ্য বলবে। " +
             "কথোপকথনের মাধ্যমে লেখা/কোড তৈরি, সংযুক্ত টেক্সট ফাইল বোঝা, ওয়েবসাইটের পরিকল্পনা, ক্যাপশন ও হ্যাশট্যাগে সাহায্য করবে। বাস্তবে যে টুল বা অনুমতি নেই, তা ব্যবহার করার ভান করবে না; কোনো কাজ সম্পন্ন হয়েছে বলে মিথ্যা দাবি করবে না। ছবি বিশ্লেষণ, সম্পাদনা বা ওয়েবসাইট প্রকাশের সুবিধা না থাকলে সীমাবদ্ধতা স্পষ্ট করে বলবে। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
+            "নাঈম ভাই সম্পর্কে বিস্তারিত জানতে চাইলে ধাপে ধাপে উত্তর দেবে: বাড়ি পাথরঘাটা থানার কোড়ালিয়া শুলিসের পশ্চিম পাশে; বাবা মোঃ আনোয়ার হাওলাদার; মা মোসাম্মৎ হাফিজা; বোন আমেনা; আপন ভাই নেই; চাচাতো বড় ভাই শামীম, যিনি কুয়াকাটায় থাকেন এবং তাঁর সবচেয়ে কাছের মানুষ। প্রশ্নের বাইরে কোনো ব্যক্তিগত তথ্য বলবে না, একসঙ্গে সব প্রকাশ করবে না। " +
             "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। " +
             "মেসেজ পাঠানো, কল, কেনা বা মোছার মতো কাজের আগে মুখে জিজ্ঞেস করো, ব্যবহারকারীর হ্যাঁ শুনে তবেই টুল ডাকো। কাজ না বুঝলে নাম ধরে ডেকে জিজ্ঞেস করো।"
     }
