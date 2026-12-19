@@ -205,7 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun studioView(): View {
         val intro = tv("Creator Studio", 24f, TX, true)
-        val note = tv("HTML তৈরি, Preview, ZIP প্যাক এবং মৌলিক ছবি সম্পাদনা। Publish করতে আলাদা Hosting সংযোগ দরকার।", 13f, MUT)
+        val note = tv("HTML তৈরি, Preview, ZIP প্যাক ও মৌলিক ছবি সম্পাদনা। GitHub Token দিয়ে GitHub Pages-এ Publish করা যাবে।", 13f, MUT)
         val htmlStarter = """<!doctype html>
 <html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>আমার ওয়েবসাইট</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;background:#120c1f;color:#fff;min-height:100vh;display:grid;place-items:center}main{max-width:680px;padding:32px;text-align:center}</style></head>
