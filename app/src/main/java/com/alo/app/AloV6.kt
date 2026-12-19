@@ -42,6 +42,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -101,6 +103,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingImageMime: String? = null
     private var pendingImageBase64: String? = null
     private var pendingSaveText: String? = null
+    private var pendingZipBytes: ByteArray? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -155,7 +158,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun show(t: String) {
         content.removeAllViews(); chatBox = null; input = null
-        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); else -> homeView() })
+        content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); "studio" -> studioView(); else -> homeView() })
     }
 
     private fun page(vararg v: View): ScrollView {
@@ -182,9 +185,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(tv("🧠 স্মৃতি", 16f, TX, true))
             addView(tv("আলো তোমার ${memList().size}টি কথা মনে রেখেছে। চ্যাটে বলো, \"মনে রাখো আমার প্রিয় রং নীল\"।", 13f, MUT))
         }
-        return page(hello, sub, talk, tv("দ্রুত কাজ", 15f, MUT, true),
+        return page(hello, sub, talk, btn("🧰 Creator Studio · ফাইল ও ZIP তৈরি") { show("studio") }, tv("দ্রুত কাজ", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(qaRow) }, tv("আলোর মুড", 15f, MUT, true),
             HorizontalScrollView(this).apply { addView(moodRow) }, mem)
+    }
+
+    private fun studioView(): View {
+        val intro = tv("Creator Studio", 24f, TX, true)
+        val note = tv("এখানে HTML ফাইল তৈরি ও ফোনের নির্বাচিত ফাইলগুলো ZIP করা যাবে। বড় প্রজেক্ট বা ওয়েবসাইট Publish করতে আলাদা build/hosting সংযোগ লাগবে।", 13f, MUT)
+        val html = btn("🌐 একটি HTML স্টার্টার তৈরি", AC) {
+            val code = """<!doctype html>
+<html lang="bn">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>আমার ওয়েবসাইট</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#120c1f;color:#fff;min-height:100vh;display:grid;place-items:center}main{max-width:680px;padding:32px;text-align:center}</style></head>
+<body><main><h1>আমার ওয়েবসাইট</h1><p>আলো Creator Studio দিয়ে তৈরি।</p></main></body></html>"""
+            saveArtifact(code, "html")
+        }
+        val zip = btn("📦 একাধিক ফাইল ZIP করো", AC) {
+            try {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivityForResult(i, 80)
+            } catch (e: Exception) { toast("ফাইল বাছাই করা যাচ্ছে না") }
+        }
+        return page(intro, note, html, zip, tv("ব্যবহার", 15f, MUT, true),
+            tv("ZIP বোতাম চাপো, এক বা একাধিক ফাইল বেছে নাও, তারপর ZIP সংরক্ষণের নাম ও স্থান নির্বাচন করো।", 13f, MUT),
+            btn("← চ্যাটে ফিরে যাও", CARD) { show("chat") })
+    }
+
+    private fun createZip(uris: List<Uri>) {
+        try {
+            if (uris.isEmpty()) return
+            val out = ByteArrayOutputStream()
+            ZipOutputStream(out).use { zip ->
+                val used = HashSet<String>()
+                uris.forEachIndexed { index, uri ->
+                    val rawName = try { contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (ix >= 0 && c.moveToFirst()) c.getString(ix) else "file-" + index
+                    } ?: "file-" + index } catch (e: Exception) { "file-" + index }
+                    var name = rawName.substringAfterLast('/').ifBlank { "file-" + index }
+                    if (!used.add(name)) name = index.toString() + "_" + name
+                    zip.putNextEntry(ZipEntry(name))
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            zip.write(buffer, 0, n)
+                            if (out.size() > 40 * 1024 * 1024) throw Exception("ZIP ৪০ MB-এর বেশি; কম ফাইল বেছে নাও")
+                        }
+                    } ?: throw Exception("একটি ফাইল পড়া যায়নি")
+                    zip.closeEntry()
+                }
+            }
+            pendingZipBytes = out.toByteArray()
+            val save = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-project.zip")
+            startActivityForResult(save, 81)
+        } catch (e: Exception) { pendingZipBytes = null; toast(e.message ?: "ZIP তৈরি করা যায়নি") }
     }
 
     private fun chatView(): View {
@@ -296,7 +355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showArtifact(raw: String) {
-        val matches = Regex("""(?s)`{3}([\\w.+-]*)\\s*\\n(.*?)`{3}""").findAll(raw).take(8).toList()
+        val matches = Regex("""(?s)`{3}([\w.+-]*)\s*\n(.*?)`{3}""").findAll(raw).take(8).toList()
         if (matches.isEmpty()) return
         matches.forEachIndexed { index, match ->
             val language = match.groupValues[1].ifBlank { "text" }
@@ -579,6 +638,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 toast("ফাইল সংরক্ষণ হয়েছে")
             } catch (e: Exception) { toast("ফাইল সংরক্ষণ করা যায়নি") }
             pendingSaveText = null
+        }
+        if (requestCode == 80 && resultCode == RESULT_OK && data != null) {
+            val picked = ArrayList<Uri>()
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) picked.add(clip.getItemAt(i).uri) }
+            if (picked.isEmpty()) data.data?.let { picked.add(it) }
+            if (picked.isNotEmpty()) createZip(picked) else toast("কোনো ফাইল বাছাই করা হয়নি")
+        }
+        if (requestCode == 81 && resultCode == RESULT_OK && data?.data != null) {
+            try { contentResolver.openOutputStream(data.data!!)?.use { it.write(pendingZipBytes ?: byteArrayOf()) }; toast("ZIP ফাইল সংরক্ষণ হয়েছে") }
+            catch (e: Exception) { toast("ZIP সংরক্ষণ করা যায়নি") }
+            pendingZipBytes = null
         }
         if (requestCode == 77 && resultCode == RESULT_OK && data != null)
             startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
