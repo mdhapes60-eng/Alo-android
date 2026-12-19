@@ -255,7 +255,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showArtifact(raw: String) {
-        val match = Regex("(?s)\x60\x60\x60(?:[\\w.+-]+)?\\s*\\n(.*?)\x60\x60\x60").find(raw) ?: return
+        val match = Regex("""(?s)```(?:[\\w.+-]+)?\\s*\\n(.*?)```""").find(raw) ?: return
         val code = match.groupValues[1].trim()
         if (code.isBlank()) return
         val box = card()
