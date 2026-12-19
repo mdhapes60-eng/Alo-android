@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
+import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -231,7 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (ix >= 0 && c.moveToFirst()) c.getString(ix) else "ফাইল"
         } ?: "ফাইল" } catch (e: Exception) { "ফাইল" }
         if (mime.startsWith("image/")) return "ছবি সংযুক্ত: " + name + ". এই সংস্করণে ছবির ভিজ্যুয়াল বিশ্লেষণ এখনো যুক্ত হয়নি।"
-        val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText(120001) } ?: ""
+        val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
         if (body.length > 120000) throw Exception("ফাইলটি ১২০ কিলোবাইটের বেশি; ছোট ফাইল দাও")
         pendingAttachmentName = name
         return "সংযুক্ত ফাইল: " + name + "\nবিষয়বস্তু:\n" + body
