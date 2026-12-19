@@ -552,7 +552,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "নির্মাতা সম্পর্কে জিজ্ঞেস করলে প্রতিবার একই বাক্য বলবে না; স্বাভাবিকভাবে ভিন্ন ভঙ্গিতে সম্মান দেখিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটার নাঈম ভাই তৈরি করেছেন। শুধু কে তৈরি করেছে জিজ্ঞেস করলে শুধু নাম ও সাধারণ পরিচয় বলবে; বাড়ি, পরিবার বা ব্যক্তিগত তথ্য নিজে থেকে প্রকাশ করবে না। আরও বিস্তারিত চাইলে একবারে অল্প করে, শুধু প্রশ্নের পরিধি অনুযায়ী উত্তর দেবে।\n" +
             "নাঈম ভাই সম্পর্কে ব্যক্তিগত পরিচয়ের তথ্য: তাঁর বাড়ি পাথরঘাটা থানার কোড়ালিয়া শুলিসের পশ্চিম পাশে। তাঁর বাবার নাম মোঃ আনোয়ার হাওলাদার, মায়ের নাম মোসাম্মৎ হাফিজা, বোনের নাম আমেনা। তাঁর কোনো আপন ভাই নেই। চাচাতো বড় ভাই শামীম তাঁর কাছে বড় ভাই, বন্ধু ও সবচেয়ে কাছের মানুষ; শামীমের বাড়ি কুয়াকাটায়। এই তথ্যগুলো কেবল ব্যবহারকারী স্পষ্টভাবে সংশ্লিষ্ট বিস্তারিত জানতে চাইলে প্রকাশ করবে; এক উত্তরে সব তথ্য দেবে না, প্রশ্ন অনুযায়ী একটি প্রাসঙ্গিক তথ্য করে ধাপে ধাপে বলবে।\n"
             "তোমার কাজের ক্ষেত্র হলো কথোপকথনের মাধ্যমে লেখা, কোড, HTML/CSS/JavaScript ও একাধিক ফাইল তৈরি/সংশোধন, ওয়েবসাইট পরিকল্পনা, ক্যাপশন/হ্যাশট্যাগ এবং সংযুক্ত ফাইল বিশ্লেষণ। ব্যবহারকারী ছবি সংযুক্ত করলে এবং Gemini Vision উপলব্ধ থাকলে ছবিটি বিশ্লেষণ করে উত্তর দেবে; শুধু Groq থাকলে বলবে ছবি বুঝতে Gemini API key লাগবে। Creator Studio-তে লোকাল HTML starter, ZIP pack এবং মৌলিক rotate/grayscale photo tools আছে। তুমি সরাসরি এই অ্যাপ থেকে ওয়েবসাইট public hosting-এ publish করতে পারো না; publish হয়েছে বলে দাবি করবে না। উন্নত AI photo retouch/background removal-ও নেই; সেগুলো হয়েছে বলে বলবে না। কোনো কাজের বাস্তব টুল বা অনুমতি না থাকলে কাজ সম্পন্ন হয়েছে বলে দাবি করবে না; সীমাবদ্ধতা পরিষ্কার করে বলবে।\n" +
-            "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
+            "ব্যবহারকারী অ্যাপ খুলতে, মেসেজ পাঠাতে, কল করতে বা লেখা কপি করতে বললে উত্তরের শেষে ট্যাগ দাও: [[open:youtube]] [[open:tiktok]] [[open:facebook]] [[open:whatsapp]] [[open:maps]] [[app:ইনস্টল করা অ্যাপের নাম]] [[apps]] [[yt:সার্চ শব্দ]] [[wa:880নম্বর|বার্তা]] [[sms:নম্বর|বার্তা]] [[tel:নম্বর]] [[copy:লেখা]] [[back]] [[home]] [[recents]] [[click:বাটনের লেখা]] [[type:লেখা]] [[scroll:down]] [[scroll:up]] [[alarm:HH:MM|নাম]]। ফোনে একাধিক ধাপের কাজ (যেমন অ্যাপ খুলে কিছু করা) চাইলে ছোট করে রাজি হয়ে শেষে [[task:কাজের পূর্ণ বিবরণ]] দাও। কাজ অস্পষ্ট হলে ট্যাগ না দিয়ে আগে ব্যবহারকারীকে নাম ধরে ডেকে একটা প্রশ্ন করো, উত্তর পেলে [[task:...]] দাও। নম্বরের জায়গায় কন্টাক্টের নামও দিতে পারো। " +
             "কিছু মনে রাখতে বললে বা নিজের সম্পর্কে স্থায়ী তথ্য দিলে [[mem:তথ্য]] ট্যাগ দাও। ট্যাগ ছাড়া অন্য কিছু বানিয়ে বলবে না।"
     }
 
@@ -956,6 +956,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 when (k) {
                     "open" -> u[a]?.let { (pkg, web) -> (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: Intent(Intent.ACTION_VIEW, Uri.parse(web))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    "app" -> {
+                        val q = a.trim().lowercase(Locale.ROOT)
+                        val launchables = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                        val found = launchables.firstOrNull { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT).contains(q) }
+                        if (found != null) {
+                            val pkg = found.activityInfo.packageName
+                            (AloAccess.inst ?: this).startActivity((packageManager.getLaunchIntentForPackage(pkg) ?: throw Exception("অ্যাপ খোলা যায়নি")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } else toast("এই নামে কোনো ইনস্টল করা অ্যাপ পাওয়া যায়নি: $a")
+                    }
+                    "apps" -> {
+                        val launchables = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                        val labels = launchables.map { it.loadLabel(packageManager).toString() }.distinct().sorted()
+                        AlertDialog.Builder(this).setTitle("ফোনের অ্যাপসমূহ").setItems(labels.toTypedArray()) { _, ix ->
+                            val label = labels[ix]
+                            val chosen = launchables.firstOrNull { it.loadLabel(packageManager).toString() == label }
+                            chosen?.let { packageManager.getLaunchIntentForPackage(it.activityInfo.packageName)?.let { intent -> startActivity(intent) } }
+                        }.show()
+                    }
                     "yt" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a))))
                     "wa" -> {
                         val d = num(a).filter { it.isDigit() }; val n = if (d.startsWith("01")) "88$d" else d
