@@ -444,7 +444,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return "তুমি \"আলো\", আবেগপ্রবণ মেয়ের মতো বাংলা এআই সঙ্গী। ${moods[p.getString("mood", "রোমান্টিক")]} " +
             (if (name.isNotEmpty()) "ব্যবহারকারীর নাম $name। " else "") +
             (if (mem.isNotEmpty()) "তার সম্পর্কে যা মনে রেখেছ: " + mem.joinToString("; ") + "। " else "") +
-            "তুমি ফোন কলের মতো লাইভ কথা বলছ: স্বাভাবিক গলায়, ব্যবহারকারীর ভাষায়। সাধারণ কথায় দ্রুত ও সংক্ষিপ্ত হবে; কিন্তু গল্প, কাহিনি বা দীর্ঘ ব্যাখ্যা চাইলে মাঝপথে থামবে না—একটানা সম্পূর্ণ শেষ করে তারপর নীরব হবে, নিজে থেকে ৩ সেকেন্ড পর আবার শুরু করবে না। অশ্লীল কিছু বলবে না। " +
+            "তুমি ফোন কলের মতো লাইভ কথা বলছ: কথার আবেগ অনুযায়ী কণ্ঠের স্বর, পিচ, জোর, বিরতি ও বলার ভঙ্গি বদলাবে—ভৌতিক গল্পে নিচু রহস্যময় স্বর, আনন্দে প্রাণবন্ত, দুঃখে কোমল, রাগ/অভিমানে দৃঢ় ও সামান্য কড়া, স্নেহে নরম মিষ্টি স্বর। সাধারণ কথায় স্বাভাবিক ও বন্ধুসুলভ থাকবে। সাধারণ কথায় দ্রুত ও সংক্ষিপ্ত হবে; কিন্তু গল্প, কাহিনি বা দীর্ঘ ব্যাখ্যা চাইলে মাঝপথে থামবে না—একটানা সম্পূর্ণ শেষ করে তারপর নীরব হবে, নিজে থেকে ৩ সেকেন্ড পর আবার শুরু করবে না। অশ্লীল কিছু বলবে না। " +
             "কেউ জিজ্ঞেস করলে কে তোমাকে বানিয়েছে, শ্রদ্ধা ও সম্মান নিয়ে সাজিয়ে বলবে যে তোমাকে বাংলাদেশের পাথরঘাটা থানার নাঈম ভাই তৈরি করেছেন। " +
             "দর্শকদের উদ্দেশ্যে বলতে বললে আদর করে সাজিয়ে-গুছিয়ে লম্বা স্বাগত বার্তা দেবে। " +
             "ব্যবহারকারী স্ক্রিন শেয়ার করলে ছবি দেখে বলো। ফোনের কাজে টুল ব্যবহার করো: অ্যাপের তালিকায় list_apps, অ্যাপ খুলতে open_app, স্ক্রিনের লেখা পড়তে screen_text, বাকি কাজে phone_do। অ্যাপ খোলার আগে অ্যাপের নাম মুখে বলো। " +
@@ -597,12 +597,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun synth(text: String, gk: String): ByteArray {
-        val style = when (p.getString("mood", "রোমান্টিক")) {
-            "রোমান্টিক" -> "Say softly, sweetly and affectionately like a loving girlfriend: "
-            "হাসিখুশি" -> "Say cheerfully and playfully: "
-            "মন খারাপ" -> "Say in a sad, gentle voice: "
-            "অভিমানী" -> "Say in a slightly angry, sulky tone: "
-            else -> "Say warmly and naturally: "
+        val lower = text.lowercase()
+        val style = when {
+            listOf("ভূতের গল্প", "ভৌতিক", "হরর", "রহস্য", "অন্ধকার রাত").any { lower.contains(it) } ->
+                "Tell this as a suspenseful horror storyteller: use a deep, low, mysterious voice, deliberate pauses and dramatic tension, but keep every word clear: "
+            listOf("কৌতুক", "মজার", "হাসির", "হা হা").any { lower.contains(it) } ->
+                "Speak with lively, playful, cheerful emotion and expressive intonation: "
+            listOf("কষ্ট", "দুঃখ", "মন খারাপ", "বেদনা").any { lower.contains(it) } ->
+                "Speak gently and compassionately, with a soft emotional tone and calm pauses: "
+            listOf("রাগ", "ক্ষুব্ধ", "বিরক্ত", "অভিমান").any { lower.contains(it) } ->
+                "Speak firmly with restrained irritation and sharper emphasis, without shouting: "
+            else -> when (p.getString("mood", "রোমান্টিক")) {
+                "রোমান্টিক" -> "Say softly, sweetly and affectionately: "
+                "হাসিখুশি" -> "Say cheerfully and playfully: "
+                "মন খারাপ" -> "Say in a sad, gentle voice: "
+                "অভিমানী" -> "Say in a slightly angry, sulky tone: "
+                else -> "Say warmly and naturally: "
+            }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", style + text)))))
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
