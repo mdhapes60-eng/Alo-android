@@ -257,16 +257,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
-    private fun saveArtifact(code: String) {
+    private fun saveArtifact(code: String, language: String) {
         pendingSaveText = code
-        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
-            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-created-file.txt")
+        val ext = when (language.lowercase(Locale.ROOT)) {
+            "html", "htm" -> "html"
+            "css" -> "css"
+            "js", "javascript" -> "js"
+            "json" -> "json"
+            "xml" -> "xml"
+            "kt", "kotlin" -> "kt"
+            "py", "python" -> "py"
+            "java" -> "java"
+            "md", "markdown" -> "md"
+            "csv" -> "csv"
+            "sh", "bash" -> "sh"
+            else -> "txt"
+        }
+        val mime = when (ext) {
+            "html" -> "text/html"
+            "css" -> "text/css"
+            "json" -> "application/json"
+            "xml" -> "application/xml"
+            "csv" -> "text/csv"
+            else -> "text/plain"
+        }
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime)
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-created-file.$ext")
         startActivityForResult(i, 79)
     }
 
     private fun showArtifact(raw: String) {
-        val match = Regex("""(?s)```(?:[\w.+-]+)?\s*\n(.*?)```""").find(raw) ?: return
-        val code = match.groupValues[1].trim()
+        val match = Regex("""(?s)`{3}([\w.+-]*)\s*\n(.*?)`{3}""").find(raw) ?: return
+        val language = match.groupValues[1].ifBlank { "text" }
+        val code = match.groupValues[2].trim()
         if (code.isBlank()) return
         val box = card()
         box.addView(tv("📄 তৈরি করা কোড / ফাইল", 13f, TX, true))
@@ -281,7 +304,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
         }, rlp())
         actions.addView(btn("আবার", CARD) { input?.setText("এই কোডটি সংশোধন করে আবার তৈরি করো:\\n" + code) }, rlp())
-        actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code) }, rlp())
+        actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code, language) }, rlp())
         box.addView(actions, lp(6))
         chatBox?.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(6)) })
     }
@@ -378,7 +401,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val a = JSONArray(p.getString("mem", "[]")); return (0 until a.length()).map { a.getString(it) }
     }
     private fun memAdd(s: String) {
-        val a = JSONArray(p.getString("mem", "[]")); a.put(s); p.edit().putString("mem", a.toString()).apply(); toast("মনে রাখলাম 💜")
+        val clean = s.trim()
+        if (clean.isBlank()) return
+        val old = memList().filterNot { it.equals(clean, ignoreCase = true) }.takeLast(99)
+        val a = JSONArray()
+        old.forEach { a.put(it) }
+        a.put(clean)
+        p.edit().putString("mem", a.toString()).apply()
+        toast("মনে রাখলাম 💜")
     }
     private fun loadChat() {
         try {
@@ -421,7 +451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun ask(sysText: String = sys(), hist: List<Msg>? = null): String {
-        val h = hist ?: chat.drop(ctx).takeLast(14)
+        val h = hist ?: chat.drop(ctx).takeLast(20)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
         if (gq.isNotBlank()) {
