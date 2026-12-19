@@ -115,6 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingPhotoBytes: ByteArray? = null
     private var htmlEditor: EditText? = null
     private var htmlPreview: WebView? = null
+    private var htmlDraft: String? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -168,6 +169,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun show(t: String) {
+        htmlEditor?.let { htmlDraft = it.text?.toString() }
         content.removeAllViews(); chatBox = null; input = null
         content.addView(when (t) { "chat" -> chatView(); "history" -> historyView(); "settings" -> settingsView(); "studio" -> studioView(); else -> homeView() })
     }
@@ -209,7 +211,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 <style>body{font-family:system-ui,sans-serif;margin:0;background:#120c1f;color:#fff;min-height:100vh;display:grid;place-items:center}main{max-width:680px;padding:32px;text-align:center}</style></head>
 <body><main><h1>আমার ওয়েবসাইট</h1><p>আলো Creator Studio দিয়ে তৈরি।</p></main></body></html>"""
         htmlEditor = EditText(this).apply {
-            setText(htmlStarter); setTextColor(TX); setHintTextColor(MUT); textSize = 12f
+            setText(htmlDraft ?: htmlStarter); setTextColor(TX); setHintTextColor(MUT); textSize = 12f
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { htmlDraft = s?.toString() }
+                override fun afterTextChanged(e: android.text.Editable?) {}
+            })
             gravity = Gravity.TOP or Gravity.START; minLines = 9; setPadding(dp(12), dp(12), dp(12), dp(12))
             background = bg(CARD, 12); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
