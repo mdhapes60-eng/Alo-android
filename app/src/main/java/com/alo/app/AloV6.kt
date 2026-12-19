@@ -678,22 +678,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun synth(text: String, gk: String): ByteArray {
         val lower = text.lowercase()
+        val mood = p.getString("mood", "স্বাভাবিক") ?: "স্বাভাবিক"
+        val horror = listOf("ভূতের গল্প", "ভৌতিক", "হরর", "রহস্যময় গল্প", "অন্ধকার রাত", "ভয়ংকর গল্প").any { lower.contains(it) }
+        val funny = listOf("কৌতুক", "মজার গল্প", "হাসির গল্প", "মজা করে", "ঠাট্টা").any { lower.contains(it) }
+        val sad = listOf("কষ্টের গল্প", "দুঃখের কথা", "মন খারাপ", "বেদনা", "কান্না").any { lower.contains(it) }
+        val angry = listOf("রাগ করে বল", "ক্ষুব্ধ", "বিরক্ত", "অভিমান করে", "ধমকের").any { lower.contains(it) }
+        val romantic = listOf("রোমান্টিক", "ভালোবাসার", "আদর করে", "মিষ্টি করে").any { lower.contains(it) }
         val style = when {
-            listOf("ভূতের গল্প", "ভৌতিক", "হরর", "রহস্য", "অন্ধকার রাত").any { lower.contains(it) } ->
-                "Tell this as a suspenseful horror storyteller: use a deep, low, mysterious voice, deliberate pauses and dramatic tension, but keep every word clear: "
-            listOf("কৌতুক", "মজার", "হাসির", "হা হা").any { lower.contains(it) } ->
-                "Speak with lively, playful, cheerful emotion and expressive intonation: "
-            listOf("কষ্ট", "দুঃখ", "মন খারাপ", "বেদনা").any { lower.contains(it) } ->
-                "Speak gently and compassionately, with a soft emotional tone and calm pauses: "
-            listOf("রাগ", "ক্ষুব্ধ", "বিরক্ত", "অভিমান").any { lower.contains(it) } ->
-                "Speak firmly with restrained irritation and sharper emphasis, without shouting: "
-            else -> when (p.getString("mood", "রোমান্টিক")) {
-                "রোমান্টিক" -> "Say softly, sweetly and affectionately: "
-                "হাসিখুশি" -> "Say cheerfully and playfully: "
-                "মন খারাপ" -> "Say in a sad, gentle voice: "
-                "অভিমানী" -> "Say in a slightly angry, sulky tone: "
-                else -> "Say warmly and naturally: "
-            }
+            horror -> "বাংলায় গল্পটি একজন দক্ষ ভৌতিক গল্পকথকের মতো বলো। কণ্ঠ নিচু, গভীর ও রহস্যময় রাখো; গুরুত্বপূর্ণ মুহূর্তে দীর্ঘ বিরতি ও ধীর গতি ব্যবহার করো, উত্তেজনা ধীরে বাড়াও, কিন্তু শব্দ স্পষ্ট রাখো। "
+            funny -> "বাংলায় প্রাণবন্ত, হাসিখুশি ও খেলাচ্ছলে বলো। স্বরের ওঠানামা, স্বাভাবিক হাসির উচ্ছ্বাস এবং ছন্দময় বিরতি রাখো; অতিরঞ্জিত বা কৃত্রিম শোনাবে না। "
+            sad -> "বাংলায় কোমল, সহানুভূতিশীল ও আবেগপূর্ণ স্বরে বলো। গতি একটু ধীর রাখো, বাক্যের মাঝে নরম বিরতি দাও, কণ্ঠ শান্ত ও আন্তরিক রাখো। "
+            angry -> "বাংলায় দৃঢ়, সামান্য বিরক্ত ও অভিমানী ভঙ্গিতে বলো। গুরুত্বপূর্ণ শব্দে জোর দাও, গতি কিছুটা তীক্ষ্ণ রাখো, কিন্তু চিৎকার বা অপমান করবে না। "
+            romantic || mood == "রোমান্টিক" -> "বাংলায় নরম, মিষ্টি, স্নেহপূর্ণ ও আন্তরিক স্বরে বলো। কোমল স্বরের ওঠানামা এবং স্বাভাবিক ছোট বিরতি রাখো; অতিরিক্ত নাটকীয় হবে না। "
+            mood == "হাসিখুশি" -> "বাংলায় উচ্ছ্বসিত, বন্ধুসুলভ ও খেলাচ্ছলে বলো; প্রাণবন্ত স্বরের ওঠানামা রাখো। "
+            mood == "মন খারাপ" -> "বাংলায় শান্ত, কোমল ও আবেগময় স্বরে বলো; ধীর গতি ও নরম বিরতি রাখো। "
+            mood == "অভিমানী" -> "বাংলায় দৃঢ়, সামান্য অভিমানী স্বরে বলো; চিৎকার নয়, সংযত আবেগ রাখো। "
+            else -> "বাংলায় স্বাভাবিক, উষ্ণ ও বন্ধুসুলভ কথোপকথনের ভঙ্গিতে বলো; পরিষ্কার উচ্চারণ ও স্বাভাবিক ছন্দ রাখো। "
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", style + text)))))
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
