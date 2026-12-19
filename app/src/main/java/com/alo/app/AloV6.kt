@@ -95,6 +95,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var micBtn: TextView? = null
     private var liveBtn: TextView? = null
 
+    private var pendingAttachment: String? = null
+    private var pendingAttachmentName: String? = null
+
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
     private fun tv(s: String, sz: Float = 15f, c: Int = TX, b: Boolean = false) = TextView(this).apply {
@@ -188,7 +191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         liveBtn = btn(if (live) "🔴 লাইভ" else "📞 লাইভ", CARD) { toggleLive() }
         top.addView(liveBtn, rlp())
         top.addView(btn("📺", CARD) { shareScreen() }, rlp())
-        top.addView(btn("➕", CARD) { ctx = chat.size; show("chat") })
+        top.addView(btn("➕", CARD) { pickAttachment() })
         l.addView(top)
         chatBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         chatScroll = ScrollView(this).apply { addView(chatBox) }
@@ -201,6 +204,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = bg(CARD, 22); setPadding(dp(16), dp(10), dp(16), dp(10))
             setOnEditorActionListener { _, _, _ -> send(text.toString()); true }
         }
+        bar.addView(btn("＋", CARD) { pickAttachment() }, rlp())
         bar.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(btn("➤") { send(input?.text.toString()) }, rlp().apply { setMargins(dp(8), 0, dp(8), 0) })
         bar.addView(btn("👁", CARD) { lookScreen(input?.text.toString()) }, rlp())
@@ -208,6 +212,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         bar.addView(micBtn)
         l.addView(bar)
         return l
+    }
+
+
+    private fun pickAttachment() {
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivityForResult(i, 78)
+        } catch (e: Exception) { toast("ফাইল বাছাই করা যাচ্ছে না") }
+    }
+
+    private fun readAttachment(uri: Uri): String {
+        val mime = contentResolver.getType(uri) ?: ""
+        val name = try { contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (ix >= 0 && c.moveToFirst()) c.getString(ix) else "ফাইল"
+        } ?: "ফাইল" } catch (e: Exception) { "ফাইল" }
+        if (mime.startsWith("image/")) return "ছবি সংযুক্ত: " + name + ". এই সংস্করণে ছবির ভিজ্যুয়াল বিশ্লেষণ এখনো যুক্ত হয়নি।"
+        val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText(120001) } ?: ""
+        if (body.length > 120000) throw Exception("ফাইলটি ১২০ কিলোবাইটের বেশি; ছোট ফাইল দাও")
+        pendingAttachmentName = name
+        return "সংযুক্ত ফাইল: " + name + "\nবিষয়বস্তু:\n" + body
     }
 
     private fun bubble(r: String, t: String): TextView {
@@ -385,7 +411,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun send(text: String) {
-        val t = text.trim(); if (t.isEmpty() || busy) return
+        val raw = text.trim()
+        val attach = pendingAttachment
+        val t = if (attach != null) (if (raw.isEmpty()) "এই ফাইলটি বিশ্লেষণ করো।" else raw) + "\\n\\n" + attach else raw
+        if (t.isEmpty() || busy) return
+        pendingAttachment = null; pendingAttachmentName = null
         busy = true; input?.setText("")
         addMsg("user", t); bubble("user", t)
         val el = bubble("model", "…")
@@ -444,6 +474,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 78 && resultCode == RESULT_OK && data?.data != null) {
+            try { pendingAttachment = readAttachment(data.data!!); toast("ফাইল যুক্ত হয়েছে—এবার নির্দেশনা লিখে পাঠাও") }
+            catch (e: Exception) { toast(e.message ?: "ফাইল পড়া যায়নি") }
+        }
         if (requestCode == 77 && resultCode == RESULT_OK && data != null)
             startService(Intent(this, LiveService::class.java).setAction("screen").putExtra("rc", resultCode).putExtra("data", data))
         super.onActivityResult(requestCode, resultCode, data)
