@@ -97,6 +97,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var pendingAttachment: String? = null
     private var pendingAttachmentName: String? = null
+    private var pendingSaveText: String? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -243,6 +244,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chatBox?.addView(v, lpp)
         chatScroll?.let { s -> s.post { s.fullScroll(View.FOCUS_DOWN) } }
         return v
+    }
+
+
+    private fun saveArtifact(code: String) {
+        pendingSaveText = code
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-created-file.txt")
+        startActivityForResult(i, 79)
+    }
+
+    private fun showArtifact(raw: String) {
+        val match = Regex("(?s)\x60\x60\x60(?:[\\w.+-]+)?\\s*\\n(.*?)\x60\x60\x60").find(raw) ?: return
+        val code = match.groupValues[1].trim()
+        if (code.isBlank()) return
+        val box = card()
+        box.addView(tv("📄 তৈরি করা কোড / ফাইল", 13f, TX, true))
+        box.addView(tv(code, 11f, MUT).apply { maxLines = 7; setTextIsSelectable(true) }, lp(4))
+        val actions = LinearLayout(this).apply { gravity = Gravity.END }
+        actions.addView(btn("কপি", CARD) {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("Alo code", code)); toast("কপি হয়েছে")
+        }, rlp())
+        actions.addView(btn("শেয়ার", CARD) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
+        }, rlp())
+        actions.addView(btn("আবার", CARD) { input?.setText("এই কোডটি সংশোধন করে আবার তৈরি করো:\\n" + code) }, rlp())
+        actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code) }, rlp())
+        box.addView(actions, lp(6))
+        chatBox?.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(6)) })
     }
 
     private fun historyView(): View {
@@ -428,7 +459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     chat.removeAt(chat.size - 1); saveChat()
                 } else {
                     val clean = out.replace(Regex("\\[\\[.*?]]"), "").trim()
-                    el.text = clean; addMsg("model", clean); speak(clean); runTags(out)
+                    el.text = clean; addMsg("model", clean); showArtifact(out); speak(clean); runTags(out)
                 }
             }
         }
