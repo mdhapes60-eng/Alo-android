@@ -213,7 +213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.TOP or Gravity.START; minLines = 9; setPadding(dp(12), dp(12), dp(12), dp(12))
             background = bg(CARD, 12); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        htmlPreview = WebView(this).apply { settings.javaScriptEnabled = true; webViewClient = WebViewClient(); setBackgroundColor(Color.WHITE) }
+        htmlPreview = WebView(this).apply { settings.javaScriptEnabled = true; webViewClient = WebViewClient(); setBackgroundColor(Color.WHITE); minimumHeight = dp(260) }
         val preview = btn("👁️ ওয়েবসাইট Preview", AC) {
             val code = htmlEditor?.text?.toString().orEmpty()
             if (code.isBlank()) toast("HTML কোড লিখো") else htmlPreview?.loadDataWithBaseURL("https://alo.local/", code, "text/html", "UTF-8", null)
@@ -235,6 +235,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             htmlPreview!!.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(260)) }, saveHtml, zip,
             tv("Photo Studio", 17f, TX, true), choosePhoto, photoPreview!!,
             btn("↻ ৯০° ঘোরাও", CARD) { rotatePhoto() }, btn("◐ সাদা-কালো", CARD) { grayscalePhoto() },
+            btn("☀ উজ্জ্বল করো", CARD) { brightnessPhoto(28f) }, btn("☾ অন্ধকার করো", CARD) { brightnessPhoto(-28f) },
             btn("ছবি সংরক্ষণ", AC) { savePhoto() },
             tv("ছবি ফোনেই ঘোরানো ও সাদা-কালো করা যাবে। উন্নত AI retouch বা background removal এই বিল্ডে নেই।", 12f, MUT),
             btn("← চ্যাটে ফিরে যাও", CARD) { show("chat") })
@@ -250,6 +251,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
         val output = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val paint = Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+        Canvas(output).drawBitmap(src, 0f, 0f, paint)
+        photoBitmap = output
+        photoPreview?.setImageBitmap(output)
+    }
+
+    private fun brightnessPhoto(delta: Float) {
+        val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
+        val output = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val values = floatArrayOf(1f,0f,0f,0f,delta, 0f,1f,0f,0f,delta, 0f,0f,1f,0f,delta, 0f,0f,0f,1f,0f)
+        val paint = Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(ColorMatrix(values)) }
         Canvas(output).drawBitmap(src, 0f, 0f, paint)
         photoBitmap = output
         photoPreview?.setImageBitmap(output)
