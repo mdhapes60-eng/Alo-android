@@ -50,6 +50,10 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.ColorMatrix
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -104,6 +108,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingImageBase64: String? = null
     private var pendingSaveText: String? = null
     private var pendingZipBytes: ByteArray? = null
+    private var photoBitmap: Bitmap? = null
+    private var photoPreview: ImageView? = null
+    private var pendingPhotoBytes: ByteArray? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun bg(c: Int, r: Int = 16) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat() }
@@ -192,7 +199,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun studioView(): View {
         val intro = tv("Creator Studio", 24f, TX, true)
-        val note = tv("এখানে HTML ফাইল তৈরি ও ফোনের নির্বাচিত ফাইলগুলো ZIP করা যাবে। বড় প্রজেক্ট বা ওয়েবসাইট Publish করতে আলাদা build/hosting সংযোগ লাগবে।", 13f, MUT)
+        val note = tv("HTML ফাইল তৈরি, ZIP প্যাক করা এবং ফোনেই কিছু মৌলিক ছবি সম্পাদনা। ওয়েবসাইট Publish ও উন্নত AI photo editing-এর জন্য আলাদা সার্ভিস দরকার।", 13f, MUT)
         val html = btn("🌐 একটি HTML স্টার্টার তৈরি", AC) {
             val code = """<!doctype html>
 <html lang="bn">
@@ -208,9 +215,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 startActivityForResult(i, 80)
             } catch (e: Exception) { toast("ফাইল বাছাই করা যাচ্ছে না") }
         }
-        return page(intro, note, html, zip, tv("ব্যবহার", 15f, MUT, true),
-            tv("ZIP বোতাম চাপো, এক বা একাধিক ফাইল বেছে নাও, তারপর ZIP সংরক্ষণের নাম ও স্থান নির্বাচন করো।", 13f, MUT),
+        photoPreview = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+        val choosePhoto = btn("🖼️ Photo Studio · ছবি বেছে নাও", AC) {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivityForResult(i, 82)
+        }
+        val rotate = btn("↻ ৯০° ঘোরাও", CARD) { rotatePhoto() }
+        val gray = btn("◐ সাদা-কালো", CARD) { grayscalePhoto() }
+        val savePhoto = btn("ছবি সংরক্ষণ", AC) { savePhoto() }
+        return page(intro, note, html, zip, tv("Photo Studio", 17f, TX, true),
+            choosePhoto, photoPreview!!, rotate, gray, savePhoto,
+            tv("ছবি ফোনেই ঘোরানো ও সাদা-কালো করা যাবে। Background removal বা AI retouch এই বিল্ডে নেই।", 12f, MUT),
             btn("← চ্যাটে ফিরে যাও", CARD) { show("chat") })
+    }
+
+    private fun rotatePhoto() {
+        val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
+        val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+        photoBitmap = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+        photoPreview?.setImageBitmap(photoBitmap)
+    }
+
+    private fun grayscalePhoto() {
+        val src = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
+        val output = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+        Canvas(output).drawBitmap(src, 0f, 0f, paint)
+        photoBitmap = output
+        photoPreview?.setImageBitmap(output)
+    }
+
+    private fun savePhoto() {
+        val bmp = photoBitmap ?: run { toast("আগে একটি ছবি বেছে নাও"); return }
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        pendingPhotoBytes = out.toByteArray()
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/jpeg")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "alo-edited-photo.jpg")
+        startActivityForResult(i, 83)
     }
 
     private fun createZip(uris: List<Uri>) {
@@ -638,6 +681,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 toast("ফাইল সংরক্ষণ হয়েছে")
             } catch (e: Exception) { toast("ফাইল সংরক্ষণ করা যায়নি") }
             pendingSaveText = null
+        }
+        if (requestCode == 82 && resultCode == RESULT_OK && data?.data != null) {
+            try {
+                photoBitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
+                photoPreview?.setImageBitmap(photoBitmap)
+                if (photoBitmap == null) toast("ছবিটি খোলা যায়নি")
+            } catch (e: Exception) { toast("ছবি খোলা যায়নি") }
+        }
+        if (requestCode == 83 && resultCode == RESULT_OK && data?.data != null) {
+            try { contentResolver.openOutputStream(data.data!!)?.use { it.write(pendingPhotoBytes ?: byteArrayOf()) }; toast("সম্পাদিত ছবি সংরক্ষণ হয়েছে") }
+            catch (e: Exception) { toast("ছবি সংরক্ষণ করা যায়নি") }
+            pendingPhotoBytes = null
         }
         if (requestCode == 80 && resultCode == RESULT_OK && data != null) {
             val picked = ArrayList<Uri>()
