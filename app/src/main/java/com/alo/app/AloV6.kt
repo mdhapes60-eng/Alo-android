@@ -296,26 +296,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showArtifact(raw: String) {
-        val match = Regex("""(?s)`{3}([\w.+-]*)\s*\n(.*?)`{3}""").find(raw) ?: return
-        val language = match.groupValues[1].ifBlank { "text" }
-        val code = match.groupValues[2].trim()
-        if (code.isBlank()) return
-        val box = card()
-        box.addView(tv("📄 তৈরি করা কোড / ফাইল", 13f, TX, true))
-        box.addView(tv(code, 11f, MUT).apply { maxLines = 7; setTextIsSelectable(true) }, lp(4))
-        val actions = LinearLayout(this).apply { gravity = Gravity.END }
-        actions.addView(btn("কপি", CARD) {
-            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText("Alo code", code)); toast("কপি হয়েছে")
-        }, rlp())
-        actions.addView(btn("শেয়ার", CARD) {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
-        }, rlp())
-        actions.addView(btn("আবার", CARD) { input?.setText("এই কোডটি সংশোধন করে আবার তৈরি করো:\\n" + code) }, rlp())
-        actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code, language) }, rlp())
-        box.addView(actions, lp(6))
-        chatBox?.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(6)) })
+        val matches = Regex("""(?s)`{3}([\\w.+-]*)\\s*\\n(.*?)`{3}""").findAll(raw).take(8).toList()
+        if (matches.isEmpty()) return
+        matches.forEachIndexed { index, match ->
+            val language = match.groupValues[1].ifBlank { "text" }
+            val code = match.groupValues[2].trim()
+            if (code.isNotBlank()) {
+                val box = card()
+                box.addView(tv("📄 তৈরি করা ফাইল ${index + 1} · ${language.uppercase(Locale.ROOT)}", 13f, TX, true))
+                box.addView(tv(code, 11f, MUT).apply { maxLines = 7; setTextIsSelectable(true) }, lp(4))
+                val actions = LinearLayout(this).apply { gravity = Gravity.END; orientation = LinearLayout.HORIZONTAL }
+                actions.addView(btn("কপি", CARD) {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("Alo code", code)); toast("কপি হয়েছে")
+                }, rlp())
+                actions.addView(btn("শেয়ার", CARD) {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, code), "শেয়ার করো"))
+                }, rlp())
+                actions.addView(btn("আবার", CARD) { input?.setText("এই ফাইলটি সংশোধন করে আবার তৈরি করো:\\n" + code) }, rlp())
+                actions.addView(btn("ডাউনলোড", AC) { saveArtifact(code, language) }, rlp())
+                box.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(actions) }, lp(6))
+                chatBox?.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(6)) })
+            }
+        }
     }
 
     private fun historyView(): View {
