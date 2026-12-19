@@ -98,6 +98,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var pendingAttachment: String? = null
     private var pendingAttachmentName: String? = null
+    private var pendingImageMime: String? = null
+    private var pendingImageBase64: String? = null
     private var pendingSaveText: String? = null
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -231,7 +233,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
             if (ix >= 0 && c.moveToFirst()) c.getString(ix) else "ফাইল"
         } ?: "ফাইল" } catch (e: Exception) { "ফাইল" }
-        if (mime.startsWith("image/")) return "ছবি সংযুক্ত: " + name + ". এই সংস্করণে ছবির ভিজ্যুয়াল বিশ্লেষণ এখনো যুক্ত হয়নি।"
+        if (mime.startsWith("image/")) {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("ছবি পড়া যায়নি")
+            if (bytes.size > 6 * 1024 * 1024) throw Exception("ছবিটি ৬ MB-এর বেশি; ছোট ছবি দাও")
+            pendingImageMime = mime
+            pendingImageBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            pendingAttachmentName = name
+            return "ছবি সংযুক্ত: " + name + ". ছবিটি দেখে ব্যবহারকারীর নির্দেশ অনুযায়ী বিশ্লেষণ করো।"
+        }
         val body = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
             val out = StringBuilder()
             val chunk = CharArray(4096)
@@ -451,11 +460,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return j
     }
 
-    private fun ask(sysText: String = sys(), hist: List<Msg>? = null): String {
+    private fun ask(sysText: String = sys(), hist: List<Msg>? = null, imageMime: String? = null, imageBase64: String? = null): String {
         val h = hist ?: chat.drop(ctx).takeLast(20)
         val errs = StringBuilder()
         val gq = p.getString("groq", "") ?: ""
-        if (gq.isNotBlank()) {
+        if (gq.isNotBlank() && imageBase64 == null) {
             try {
                 val m = JSONArray().put(JSONObject().put("role", "system").put("content", sysText))
                 h.forEach { m.put(JSONObject().put("role", if (it.r == "user") "user" else "assistant").put("content", it.t)) }
@@ -466,7 +475,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val gk = p.getString("key", "") ?: ""
         if (gk.isNotBlank()) {
             val contents = JSONArray()
-            h.forEach { contents.put(JSONObject().put("role", it.r).put("parts", JSONArray().put(JSONObject().put("text", it.t)))) }
+            h.forEachIndexed { index, msg ->
+                val parts = JSONArray().put(JSONObject().put("text", msg.t))
+                if (index == h.lastIndex && msg.r == "user" && imageBase64 != null && imageMime != null) {
+                    parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", imageMime).put("data", imageBase64)))
+                }
+                contents.put(JSONObject().put("role", msg.r).put("parts", parts))
+            }
             val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sysText))))
                 .put("contents", contents).put("generationConfig", JSONObject().put("maxOutputTokens", 1800))
             for (m in GEMINI) {
@@ -485,14 +500,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun send(text: String) {
         val raw = text.trim()
         val attach = pendingAttachment
+        val imageMime = pendingImageMime
+        val imageBase64 = pendingImageBase64
         val t = if (attach != null) (if (raw.isEmpty()) "এই ফাইলটি বিশ্লেষণ করো।" else raw) + "\\n\\n" + attach else raw
         if (t.isEmpty() || busy) return
         pendingAttachment = null; pendingAttachmentName = null
+        pendingImageMime = null; pendingImageBase64 = null
         busy = true; input?.setText("")
         addMsg("user", t); bubble("user", t)
         val el = bubble("model", "…")
         thread {
-            val out = try { ask() } catch (e: Exception) { "__ERR__" + (e.message ?: "") }
+            val out = try { ask(imageMime = imageMime, imageBase64 = imageBase64) } catch (e: Exception) { "__ERR__" + (e.message ?: "") }
             ui.post {
                 busy = false; screenCtx = null
                 if (out.startsWith("__ERR__")) {
