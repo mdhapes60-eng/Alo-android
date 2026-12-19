@@ -263,6 +263,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return status to json
     }
 
+    private fun verifyGithubToken() {
+        val token = p.getString("github", "") ?: ""
+        if (token.isBlank()) { toast("আগে GitHub Token সংরক্ষণ করো"); show("settings"); return }
+        toast("GitHub Token যাচাই হচ্ছে…")
+        thread {
+            val result = try {
+                val (code, user) = githubRequest("GET", "/user", token)
+                if (code in 200..299) "✅ Token সঠিক। GitHub account: " + user.optString("login") +
+                    "\\nWebsite publish করতে repo ও Pages permission লাগবে।"
+                else "❌ Token যাচাই হয়নি (HTTP " + code + "): " + user.optString("message", "GitHub access denied")
+            } catch (e: Exception) { "❌ সংযোগ সমস্যা: " + (e.message ?: "অজানা সমস্যা").take(120) }
+            ui.post { AlertDialog.Builder(this).setTitle("GitHub Token পরীক্ষা").setMessage(result).setPositiveButton("ঠিক আছে", null).show() }
+        }
+    }
+
     private fun publishWebsite() {
         val token = p.getString("github", "") ?: ""
         val html = htmlEditor?.text?.toString().orEmpty()
@@ -562,6 +577,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row("Groq Key (ফ্রি ও খুব দ্রুত)", if (qk.isEmpty()) "console.groq.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Groq API Key", "groq", true) },
             row("Gemini Key (ফ্রি)", if (gk.isEmpty()) "aistudio.google.com থেকে নাও" else "✅ দেওয়া আছে") { textDialog("Gemini API Key", "key", true) },
             row("GitHub Token · Website Publish", if ((p.getString("github", "") ?: "").isBlank()) "GitHub token দাও (repo ও Pages permission)" else "✅ সংরক্ষিত") { textDialog("GitHub Personal Access Token", "github", true) },
+            row("GitHub Token পরীক্ষা", "Token ঠিক আছে কি না ও account দেখা") { verifyGithubToken() },
             row("ফোন কন্ট্রোল (Accessibility)", if (AloAccess.inst != null) "✅ চালু আছে" else "❌ বন্ধ। চালু করতে ট্যাপ করো") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             row("অন্য অ্যাপের উপরে দেখানো", "অ্যাপ খুলতে ও কাজ করতে লাগে") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))) },
             row("মাঝপথে থামানো (Barge-in)", if (p.getBoolean("bargein", false)) "✅ চালু (ইয়ারফোন লাগবে)" else "বন্ধ (প্রতিধ্বনি কম)") { p.edit().putBoolean("bargein", !p.getBoolean("bargein", false)).apply(); show("settings") },
