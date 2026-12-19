@@ -572,6 +572,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", style + text)))))
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
+                .put("maxOutputTokens", 8192)
                 .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", p.getString("gv", "Kore"))))))
         val j = post("https://generativelanguage.googleapis.com/v1beta/models/${ttsModel(gk)}:generateContent?key=$gk", body, null)
         val d = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData").getString("data")
@@ -962,7 +963,16 @@ class LiveService : Service() {
         }
         muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + b.size / 48 + 100
         val g = pgen; val t = track
-        playEx.execute { if (g == pgen) try { t?.write(b, 0, b.size) } catch (e: Exception) {} }
+        playEx.execute {
+            if (g == pgen) try {
+                var offset = 0
+                while (offset < b.size && g == pgen) {
+                    val written = t?.write(b, offset, b.size - offset) ?: -1
+                    if (written <= 0) break
+                    offset += written
+                }
+            } catch (e: Exception) {}
+        }
     }
 
     private fun startScreen(rc: Int, data: Intent?) {
