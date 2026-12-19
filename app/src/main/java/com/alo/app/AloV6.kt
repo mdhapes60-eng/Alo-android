@@ -958,7 +958,7 @@ class LiveService : Service() {
             track = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(min * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
+                .setBufferSizeInBytes(min * 8).setTransferMode(AudioTrack.MODE_STREAM).build()
             track?.play()
         }
         muteUntil = maxOf(muteUntil, System.currentTimeMillis()) + b.size / 48 + 100
